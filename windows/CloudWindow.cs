@@ -33,6 +33,14 @@ internal sealed class AccountPanel : StackPanel
         _owner = owner; _getCloud = cloud; _compact = compact; Draw();
         owner.Closed += (_, _) => _password.Clear();
     }
+    protected override Size ArrangeOverride(Size arrangeSize)
+    {
+        var result = base.ArrangeOverride(arrangeSize);
+        // The signed-in card must fill the shared row even when the adjacent status wraps.
+        if (_compact && Children.Count == 1 && Children[0] is Grid layout)
+            layout.Arrange(new Rect(arrangeSize));
+        return result;
+    }
     public void ClearPassword() => _password.Clear();
     public void RefreshAccount() { if (_lastUser != _getCloud()?.Session?.Username) Draw(); }
     void Label(string text, double size = 14) { Children.Add(DesktopUi.Text(text, size, size >= 16, size < 16)); DesktopUi.Gap(this, 10); }
@@ -55,6 +63,7 @@ internal sealed class AccountPanel : StackPanel
     }
     void Draw()
     {
+        if (_status.Parent is Panel oldStatusParent) oldStatusParent.Children.Remove(_status);
         Children.Clear(); var cloud = _getCloud(); _lastUser = cloud?.Session?.Username;
         if (cloud?.Session is null)
         {
@@ -82,6 +91,14 @@ internal sealed class AccountPanel : StackPanel
             Button(_registering ? "已有账号，返回登录" : "使用邀请码注册", () => { _registering = !_registering; _password.Clear(); _status.Text = ""; Draw(); return Task.CompletedTask; });
             Children.Add(DesktopUi.Button("隐私政策 · 云端位于美国", () => LegalNotice.ShowPrivacy(_owner)));
             _status.Margin = new Thickness(0, 12, 0, 0); Children.Add(_status); return;
+        }
+        if (_compact) {
+            var layout = new Grid { MinHeight = 176 };
+            layout.RowDefinitions.Add(new RowDefinition()); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var identity = DesktopUi.Stack(); identity.Children.Add(DesktopUi.Text(cloud.Session.Username, 22, true)); DesktopUi.Gap(identity, 10);
+            identity.Children.Add(DesktopUi.Text("已登录 · 云端账号", 13, muted: true)); identity.Children.Add(_status); layout.Children.Add(identity);
+            var manage = DesktopUi.Button("管理账号与设备", () => { new CloudWindow(cloud) { Owner = _owner }.ShowDialog(); RefreshAccount(); });
+            manage.Margin = new Thickness(0, 20, 0, 0); Grid.SetRow(manage, 1); layout.Children.Add(manage); Children.Add(layout); return;
         }
         Label(cloud.Session.Username, 22); Label("已登录 · 云端账号");
         if (_compact) Button("管理账号与设备", () => { new CloudWindow(cloud) { Owner = _owner }.ShowDialog(); RefreshAccount(); return Task.CompletedTask; });

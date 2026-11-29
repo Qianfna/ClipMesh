@@ -14,7 +14,7 @@ using ClipMesh.Windows;
 internal static class Program
 {
     static readonly Dictionary<string,bool> Results = new();
-    static readonly string Output = Path.Combine(Environment.CurrentDirectory,"build","qa","about-054");
+    static readonly string Output = Path.Combine(Environment.CurrentDirectory,"build","qa","layout-images-055");
     static MainWindow Window = null!;
     [STAThread] static int Main()
     {
@@ -27,8 +27,15 @@ internal static class Program
         var root=Path.Combine(Output,"profile-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
         var store=new ClipStore(root);
         for(int i=0;i<105;i++)store.Add(new("text","text/plain",Encoding.UTF8.GetBytes("较早的本机记录 "+i),DateTimeOffset.UtcNow.AddMinutes(-i-10)),false);
-        var pixels=new byte[]{255,255,255,255,32,32,32,255,32,32,32,255,255,255,255,255};
-        var image=BitmapSource.Create(2,2,96,96,PixelFormats.Bgra32,null,pixels,8);
+        var drawing=new DrawingVisual();
+        using(var dc=drawing.RenderOpen()) {
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(233,239,244)),null,new Rect(0,0,960,540));
+            dc.DrawRoundedRectangle(Brushes.White,null,new Rect(54,54,852,432),28,28);
+            dc.DrawText(new FormattedText("ClipMesh · 图片预览",System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface("Microsoft YaHei UI"),42,Brushes.Black,1),new Point(92,92));
+            dc.DrawText(new FormattedText("缩略图保留完整比例",System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface("Microsoft YaHei UI"),26,Brushes.DimGray,1),new Point(94,158));
+            for(int x=0;x<4;x++) dc.DrawRoundedRectangle(new SolidColorBrush(new[]{Color.FromRgb(43,67,85),Color.FromRgb(82,127,151),Color.FromRgb(156,188,194),Color.FromRgb(224,191,137)}[x]),null,new Rect(94+x*194,240,170,190),16,16);
+        }
+        var image=new RenderTargetBitmap(960,540,96,96,PixelFormats.Pbgra32);image.Render(drawing);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));using var stream=new MemoryStream();encoder.Save(stream);var png=stream.ToArray();
         store.Add(new("image","image/png",png,DateTimeOffset.UtcNow.AddSeconds(-2)),false);
         var fullText="明天的安排：10:00 确认设计，15:00 整理本周文件。\n"+string.Concat(Enumerable.Repeat("工作笔记和文档链接将在手机与电脑之间接续。",30))+"\n完整末行 retained";
@@ -42,10 +49,32 @@ internal static class Program
         Check(Window.Icon is not null,"window_icon_present");
         Check(!Visible<TextBlock>().Any(t=>t.Text.Contains("接续复制") || t.Text=="手机与电脑的剪贴板同步"),"slogans_removed");
         Check(Visible<TextBlock>().Any(t=>t.Text=="登录 ClipMesh") && Visible<Button>().Any(b=>b.Content as string=="首页"),"home_login_and_navigation");
-        Check(Visible<TextBlock>().Any(t=>t.Text=="局域网连接") && !Visible<Button>().Any(b=>b.Content as string=="连接手机"),"lan_below_login_collapsed");
+        Check(Visible<TextBlock>().Any(t=>t.Text=="局域网连接") && Visible<Button>().Any(b=>b.Content as string=="连接手机"),"lan_connect_directly_available");
         Shot("home");Click("登录");Check(Visible<TextBlock>().Any(t=>t.Text=="请输入用户名和密码"),"empty_login_validation");
         Click("使用邀请码注册");Check(Visible<TextBlock>().Any(t=>t.Text=="邀请码"),"invitation_only_in_registration");Click("已有账号，返回登录");
-        Click("历史");Shot("history");
+        var cloudRoot=Path.Combine(root,"synthetic-account");Directory.CreateDirectory(cloudRoot);
+        var fixtureKey=Convert.ToBase64String(Enumerable.Repeat((byte)7,32).ToArray());
+        var fixtureCloud=new CloudRelay(cloudRoot,new RelaySettings("ws://127.0.0.1:1","fixture","synthetic",fixtureKey,fixtureKey,""));
+        typeof(CloudRelay).GetProperty(nameof(CloudRelay.Session))!.SetValue(fixtureCloud,new CloudSession("https://example.invalid","示例账号","synthetic-session"));
+        typeof(MainWindow).GetField("_cloud",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(Window,fixtureCloud);
+        Click("历史"); Click("首页"); Pump();
+        var cards=Visible<Border>().Where(x=>AutomationProperties.GetAutomationId(x).StartsWith("home-")).ToDictionary(x=>AutomationProperties.GetAutomationId(x));
+        Rect Bounds(FrameworkElement e) => new(e.TransformToAncestor(Window).Transform(new Point()),new Size(e.ActualWidth,e.ActualHeight));
+        var accountBounds=Bounds(cards["home-account-card"]);var syncBounds=Bounds(cards["home-sync-card"]);var lanBounds=Bounds(cards["home-lan-card"]);var historyBounds=Bounds(cards["home-history-card"]);
+        Console.WriteLine($"HOME bounds: account={accountBounds}; sync={syncBounds}; lan={lanBounds}; history={historyBounds}"); Shot("home-signed-in");
+        Check(Math.Abs(accountBounds.Top-syncBounds.Top)<1 && Math.Abs(accountBounds.Bottom-syncBounds.Bottom)<1 && Math.Abs(accountBounds.Width-syncBounds.Width)<=1.1,"home_top_cards_align");
+        Check(Math.Abs(lanBounds.Top-historyBounds.Top)<1 && Math.Abs(lanBounds.Bottom-historyBounds.Bottom)<1 && Math.Abs(lanBounds.Width-historyBounds.Width)<=1.1,"home_bottom_cards_align");
+        var manage=Visible<Button>().Single(x=>x.Content as string=="管理账号与设备");var pause=Visible<Button>().Single(x=>x.Content as string=="暂停同步");
+        Check(Math.Abs(Bounds(manage).Bottom-Bounds(pause).Bottom)<=1.1,"home_top_actions_align");Shot("home-signed-in");
+        var localStatus=(TextBlock)typeof(MainWindow).GetField("Status",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(Window)!;
+        var cloudStatus=(TextBlock)typeof(MainWindow).GetField("_cloudStatus",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(Window)!;
+        var oldLocal=localStatus.Text;var oldCloud=cloudStatus.Text;
+        Window.Width=720;Window.Height=620;localStatus.Text="中继配置无效或无法启动，正在记录本机剪贴板";cloudStatus.Text="云端离线或登录失效，待发送内容留在本机；局域网可继续使用";Pump();
+        Check(Math.Abs(Bounds(manage).Bottom-Bounds(pause).Bottom)<=1.1,"wrapped_status_keeps_home_actions_aligned");Shot("home-compact-long-state");
+        localStatus.Text=oldLocal;cloudStatus.Text=oldCloud;Window.Width=980;Window.Height=800;Pump();
+        Click("历史");
+        WaitUntil(()=>Visible<Image>().Any(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail"));
+        Check(Visible<Image>().Any(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail"),"all_filter_displays_image_thumbnail");Shot("history");
         Check(Visible<TextBlock>().Any(t=>t.Text=="历史最多保留最近 100 条，载荷容量上限 32 MiB。"),"history_retention_visible");
         Check(new ClipStore(root).History.Count==100,"retains_recent_100_after_restart");
         var textCopy=Visible<Button>().First(b=>b.Content as string=="复制" && b.DataContext is StoredClip {Kind:"text"});
@@ -55,7 +84,40 @@ internal static class Program
         var imageCopy=Visible<Button>().Single(b=>b.Content as string=="复制" && b.DataContext is StoredClip {Kind:"image"});
         imageCopy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
         Check(copied?.Kind=="image" && copied.Payload.SequenceEqual(png),"image_to_isolated_clipboard_sink");
-        Check(Visible<Button>().Where(b=>b.DataContext is StoredClip).All(b=>((StoredClip)b.DataContext).Kind=="image"),"image_filter");Shot("history-image");
+        Check(Visible<Button>().Where(b=>b.DataContext is StoredClip).All(b=>((StoredClip)b.DataContext).Kind=="image"),"image_filter");
+        WaitUntil(()=>Visible<Image>().Any(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail"));
+        var thumbnail=Visible<Image>().Single(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail");var bitmap=(BitmapSource)thumbnail.Source;
+        Check(bitmap.PixelWidth<=352 && bitmap.PixelHeight<=224,"thumbnail_decode_is_bounded");
+        Check(Math.Abs((double)bitmap.PixelWidth/bitmap.PixelHeight-960d/540)<.02,"thumbnail_preserves_aspect_ratio");
+        var activeStore=(ClipStore)typeof(MainWindow).GetField("_store",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(Window)!;
+        var portraitDrawing=new DrawingVisual();using(var dc=portraitDrawing.RenderOpen()) {
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(244,230,201)),null,new Rect(0,0,400,1600));
+            for(int y=0;y<6;y++)dc.DrawRoundedRectangle(new SolidColorBrush(y%2==0?Color.FromRgb(43,67,85):Color.FromRgb(82,127,151)),null,new Rect(40,50+y*250,320,200),20,20);
+        }
+        var portraitBitmap=new RenderTargetBitmap(400,1600,96,96,PixelFormats.Pbgra32);portraitBitmap.Render(portraitDrawing);
+        var portraitEncoder=new PngBitmapEncoder();portraitEncoder.Frames.Add(BitmapFrame.Create(portraitBitmap));using var portraitStream=new MemoryStream();portraitEncoder.Save(portraitStream);
+        var portrait=activeStore.Add(new("image","image/png",portraitStream.ToArray(),DateTimeOffset.UtcNow.AddSeconds(1)),false);
+        typeof(MainWindow).GetMethod("RefreshHistory",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(Window,null);Pump();
+        WaitUntil(()=>Visible<Image>().Any(x=>x.Source is not null && x.DataContext is StoredClip item && item.Id==portrait.Id));
+        var portraitSource=(BitmapSource)Visible<Image>().Single(x=>x.Source is not null && x.DataContext is StoredClip item && item.Id==portrait.Id).Source;
+        Check(portraitSource.PixelHeight<=224 && portraitSource.PixelWidth<=352 && Math.Abs((double)portraitSource.PixelWidth/portraitSource.PixelHeight-.25)<.02,"portrait_thumbnail_bounded_and_proportional");Shot("history-image");
+        Click("文本");Check(!Visible<HistoryImagePreview>().Any(),"text_filter_has_no_thumbnail_slots");Click("图片");
+        WaitUntil(()=>Visible<Image>().Any(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail"));
+        Check(Visible<Image>().Any(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail"),"thumbnail_restores_after_filter_recycling");
+        for(int i=0;i<5;i++) { Click("文本");Click("图片"); }
+        WaitUntil(()=>Visible<Image>().Where(x=>AutomationProperties.GetAutomationId(x)=="history-image-thumbnail").All(x=>x.Source is not null));
+        Check(Visible<Image>().Where(x=>AutomationProperties.GetAutomationId(x)=="history-image-thumbnail").All(x=>x.Source is not null && x.DataContext is StoredClip {Kind:"image"}),"rapid_filter_changes_do_not_keep_stale_thumbnails");
+        activeStore.Add(new("image","image/png",Encoding.UTF8.GetBytes("invalid synthetic image fixture"),DateTimeOffset.UtcNow),false);
+        typeof(MainWindow).GetMethod("RefreshHistory",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(Window,null);Pump();
+        WaitUntil(()=>Visible<TextBlock>().Any(x=>x.Text=="图片预览不可用"));
+        Check(Visible<TextBlock>().Any(x=>x.Text=="图片预览不可用"),"corrupt_image_shows_fallback_without_crash");
+        var tiny=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{0,0,0,255},4);
+        var animation=new GifBitmapEncoder();for(int i=0;i<1000;i++)animation.Frames.Add(BitmapFrame.Create(tiny));using var animationStream=new MemoryStream();animation.Save(animationStream);
+        var animationItem=activeStore.Add(new("image","image/gif",animationStream.ToArray(),DateTimeOffset.UtcNow.AddSeconds(2)),false);
+        typeof(MainWindow).GetMethod("RefreshHistory",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(Window,null);Pump();
+        WaitUntil(()=>Visible<TextBlock>().Any(x=>x.Text=="图片预览不可用" && x.DataContext is StoredClip item && item.Id==animationItem.Id));
+        Check(Visible<TextBlock>().Any(x=>x.Text=="图片预览不可用" && x.DataContext is StoredClip item && item.Id==animationItem.Id),"multi_frame_image_rejected_before_frame_enumeration");
+        Check(!Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories).Any(x=>x.Contains("thumbnail",StringComparison.OrdinalIgnoreCase)),"no_thumbnail_files_written");
         Click("全部");
         Click("设置");Shot("settings");
         var groups=Visible<Expander>().ToArray();Check(groups.Length==4 && groups.All(g=>!g.IsExpanded),"settings_collapsed_by_default");
@@ -88,6 +150,14 @@ internal static class Program
         Check(!Window.IsVisible,"normal_exit");
         File.WriteAllText(Path.Combine(Output,"ui-results.json"),JsonSerializer.Serialize(Results,new JsonSerializerOptions{WriteIndented=true}));
         Console.WriteLine(Results.Count+" native WPF UI checks passed; no system clipboard, account or peer connection used.");app.Shutdown();
+    }
+    static void WaitUntil(Func<bool> ready) {
+        var deadline=DateTime.UtcNow.AddSeconds(8);
+        while(!ready()) {
+            if(DateTime.UtcNow>deadline)throw new Exception("Timed out waiting for asynchronous thumbnail");
+            var frame=new DispatcherFrame();var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(30) };
+            timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};timer.Start();Dispatcher.PushFrame(frame);Pump();
+        }
     }
     static bool ConsentDialog(Func<bool> open, string action, string agree, bool select) {
         var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(120) }; bool observed=false;

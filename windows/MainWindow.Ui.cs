@@ -66,29 +66,39 @@ public partial class MainWindow
     }
     FrameworkElement BuildHome()
     {
-        var content = DesktopUi.Stack();
-        var columns = new Grid(); columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) }); columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        var left = DesktopUi.Stack();
+        var cards = new Grid();
+        cards.ColumnDefinitions.Add(new ColumnDefinition()); cards.ColumnDefinitions.Add(new ColumnDefinition());
+        cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void Place(UIElement body, string id, int row, int column, double minimum) {
+            var card = DesktopUi.Card(body); card.MinHeight = minimum;
+            card.Margin = new Thickness(column == 0 ? 0 : 10, row == 0 ? 0 : 10, column == 0 ? 10 : 0, row == 0 ? 10 : 0);
+            AutomationProperties.SetAutomationId(card, id); Grid.SetRow(card, row); Grid.SetColumn(card, column); cards.Children.Add(card);
+        }
         _account = new AccountPanel(this, () => _cloud, compact: true);
-        left.Children.Add(DesktopUi.Card(_account));
-        var lan = DesktopUi.Stack(); _pairButton.IsEnabled = false; DesktopUi.Style(_pairButton);
+        Place(_account, "home-account-card", 0, 0, 224);
+        var sync = new Grid(); sync.RowDefinitions.Add(new RowDefinition()); sync.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var connection = DesktopUi.Stack(); connection.Children.Add(DesktopUi.Text("同步状态", 17, true)); DesktopUi.Gap(connection, 18);
+        Status.Text = "正在加载本地记录"; Status.Foreground = DesktopUi.Ink; Status.FontSize = 15; Status.TextWrapping = TextWrapping.Wrap; connection.Children.Add(Status);
+        _cloudStatus.Foreground = DesktopUi.Muted; _cloudStatus.FontSize = 13; _cloudStatus.Margin = new Thickness(0, 12, 0, 0); connection.Children.Add(_cloudStatus);
+        sync.Children.Add(connection); _pauseButton.Click += (_, _) => SetPaused(!_paused);
+        _pauseButton.Margin = new Thickness(0, 20, 0, 0); Grid.SetRow(_pauseButton, 1); sync.Children.Add(_pauseButton);
+        Place(sync, "home-sync-card", 0, 1, 224);
+        var lan = new Grid(); lan.RowDefinitions.Add(new RowDefinition()); lan.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var details = DesktopUi.Stack(); _pairingStatus.Foreground = DesktopUi.Muted; _pairingStatus.FontSize = 13; details.Children.Add(_pairingStatus);
+        _lanGroup = DesktopUi.Group("局域网连接", "同一 Wi-Fi · 无需登录", details); lan.Children.Add(_lanGroup);
+        _pairButton.IsEnabled = false; DesktopUi.Style(_pairButton); _pairButton.Margin = new Thickness(0, 18, 0, 0);
         _pairButton.Click += async (_, _) => { if (!_previewMode) await BeginPairingAsync(); };
-        AutomationProperties.SetAutomationId(_pairButton, "pair-phone"); lan.Children.Add(_pairButton);
-        _pairingStatus.Foreground = DesktopUi.Muted; _pairingStatus.FontSize = 13; _pairingStatus.Margin = new Thickness(0, 12, 0, 0); lan.Children.Add(_pairingStatus);
-        _lanGroup = DesktopUi.Group("局域网连接", "同一 Wi-Fi · 无需登录", lan);
-        left.Children.Add(DesktopUi.Card(_lanGroup)); columns.Children.Add(left);
-        var right = DesktopUi.Stack(); Grid.SetColumn(right, 2);
-        var sync = DesktopUi.Stack(); sync.Children.Add(DesktopUi.Text("同步状态", 17, true)); DesktopUi.Gap(sync, 16);
-        Status.Text = "正在加载本地记录"; Status.Foreground = DesktopUi.Ink; Status.FontSize = 15; Status.TextWrapping = TextWrapping.Wrap; sync.Children.Add(Status);
-        _cloudStatus.Foreground = DesktopUi.Muted; _cloudStatus.FontSize = 13; _cloudStatus.Margin = new Thickness(0, 12, 0, 10); sync.Children.Add(_cloudStatus);
-        _pauseButton.Click += (_, _) => SetPaused(!_paused); sync.Children.Add(_pauseButton);
-        sync.Children.Add(DesktopUi.Button("查看历史", () => Navigate("history")));
-        right.Children.Add(DesktopUi.Card(sync));
-        var local = DesktopUi.Stack(); local.Children.Add(DesktopUi.Text("本机历史", 16, true)); DesktopUi.Gap(local, 12);
-        local.Children.Add(_historyCount); local.Children.Add(DesktopUi.Button("打开设置", () => Navigate("settings")));
-        right.Children.Add(DesktopUi.Card(local)); columns.Children.Add(right); content.Children.Add(columns);
-        return DesktopUi.Scroll(content);
+        AutomationProperties.SetAutomationId(_pairButton, "pair-phone"); Grid.SetRow(_pairButton, 1); lan.Children.Add(_pairButton);
+        Place(lan, "home-lan-card", 1, 0, 174);
+        var local = new Grid(); local.RowDefinitions.Add(new RowDefinition()); local.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var summary = DesktopUi.Stack(); summary.Children.Add(DesktopUi.Text("本机历史", 17, true)); DesktopUi.Gap(summary, 14);
+        _historyCount.FontSize = 15; summary.Children.Add(_historyCount); local.Children.Add(summary);
+        var actions = new Grid(); actions.ColumnDefinitions.Add(new ColumnDefinition()); actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) }); actions.ColumnDefinitions.Add(new ColumnDefinition());
+        var history = DesktopUi.Button("查看历史", () => Navigate("history"), primary: true); history.Margin = new Thickness(0, 18, 0, 0); actions.Children.Add(history);
+        var settings = DesktopUi.Button("打开设置", () => Navigate("settings")); settings.Margin = history.Margin; Grid.SetColumn(settings, 2); actions.Children.Add(settings);
+        Grid.SetRow(actions, 1); local.Children.Add(actions); Place(local, "home-history-card", 1, 1, 174);
+        return DesktopUi.Scroll(cards);
     }
     FrameworkElement BuildHistory()
     {
@@ -144,7 +154,10 @@ public partial class MainWindow
         foreach (var property in new DependencyProperty[] { Control.TemplateProperty, Control.BackgroundProperty, Control.ForegroundProperty, Control.PaddingProperty, Control.MinHeightProperty, Control.BorderThicknessProperty }) copyStyle.Setters.Add(new Setter(property, sample.GetValue(property)));
         copy.SetValue(FrameworkElement.StyleProperty, copyStyle); copy.AddHandler(Button.ClickEvent, new RoutedEventHandler((sender, _) => { var button = (Button)sender; if (button.DataContext is StoredClip item) CopyHistory(item, button); }));
         row.AppendChild(copy);
-        var texts = new FrameworkElementFactory(typeof(StackPanel)); row.AppendChild(texts);
+        var thumbnail = new FrameworkElementFactory(typeof(HistoryImagePreview));
+        thumbnail.SetValue(HistoryImagePreview.DataDirectoryProperty, _root);
+        thumbnail.SetValue(DockPanel.DockProperty, Dock.Left); row.AppendChild(thumbnail);
+        var texts = new FrameworkElementFactory(typeof(StackPanel)); texts.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center); row.AppendChild(texts);
         var meta = new FrameworkElementFactory(typeof(TextBlock)); meta.SetValue(TextBlock.ForegroundProperty, DesktopUi.Muted); meta.SetValue(TextBlock.FontSizeProperty, 12d);
         var binding = new MultiBinding { Converter = new HistoryMetaConverter() }; binding.Bindings.Add(new Binding("CreatedAt")); binding.Bindings.Add(new Binding("Kind")); meta.SetBinding(TextBlock.TextProperty, binding); texts.AppendChild(meta);
         var preview = new FrameworkElementFactory(typeof(TextBlock)); preview.SetBinding(TextBlock.TextProperty, new Binding("Preview")); preview.SetValue(TextBlock.ForegroundProperty, DesktopUi.Ink); preview.SetValue(TextBlock.FontSizeProperty, 15d);
@@ -164,7 +177,7 @@ public partial class MainWindow
         devices.Children.Add(DesktopUi.Button("手机后台授权", AuthorizePhone));
         devices.Children.Add(DesktopUi.Button("授权帮助", () => MessageBox.Show(this, "手机端可通过 Shizuku 保留授权，或使用电脑授权工具。电脑临时授权在手机重启、桥接退出后需重新启用。", "手机后台授权", MessageBoxButton.OK, MessageBoxImage.Information)));
         content.Children.Add(DesktopUi.Card(DesktopUi.Group("设备连接", "局域网配对 · 手机后台授权", devices)));
-        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh 0.5.4", 16, true)); DesktopUi.Gap(about);
+        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh 0.5.5", 16, true)); DesktopUi.Gap(about);
         about.Children.Add(DesktopUi.Text("作者：Qianfna", 14)); DesktopUi.Gap(about, 6);
         about.Children.Add(DesktopUi.Text("© 2026 Qianfna", 13, muted: true));
         about.Children.Add(DesktopUi.Button("github.com/Qianfna/ClipMesh ↗", () => LegalNotice.OpenRepository(this)));

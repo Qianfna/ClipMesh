@@ -2,7 +2,7 @@
 
 Windows / Android 剪贴板同步工具，提供本机历史、局域网配对与可选云端中转。作者：**Qianfna**。
 
-- Windows 当前预览版：**0.5.4**，原生 WPF，需 .NET 8 Desktop Runtime。
+- Windows 当前预览版：**0.5.5**，原生 WPF，需 .NET 8 Desktop Runtime。
 - Android 当前源码版本：**0.5.2**，Kotlin，Android 12 及以上；本次未更新 Android 安装包或手机界面。
 - 官方仓库：https://github.com/Qianfna/ClipMesh
 - 隐私联系：qianfan_work@outlook.com。请勿在公开 Issue 提交凭据、配对材料或真实剪贴板。
@@ -19,7 +19,7 @@ Android受系统后台剪贴板读取限制，可使用系统分享、前台发�
 
 ## 界面与数据
 
-0.5.4新增标题栏、任务栏与托盘图标，移除宣传式文案；关于页含作者、仓库、隐私政策、使用许可证及撤回入口。历史容量说明位于历史页。
+0.5.5将首页调整为对齐的两列四卡片，常用操作位置一致；历史的“全部”和“图片”分类显示等比缩略图，后台按需加载，不另写缩略图缓存。损坏或失效图片显示回退提示。保留关于页署名、仓库、隐私政策、许可证和撤回入口。
 
 历史最多最近100条、正文预算32 MiB；待发送队列最多128条、正文预算32 MiB，超限淘汰旧项。Windows默认目录为 `%LOCALAPPDATA%\ClipMesh`。本机正文与预览没有应用层加密，传输正文加密不能替代设备本地保护。复制敏感内容前请暂停或退出，不能依赖自动过滤。
 
@@ -36,7 +36,7 @@ Android受系统后台剪贴板读取限制，可使用系统分享、前台发�
 ```powershell
 dotnet build windows/ClipMesh.Windows.csproj -c Release
 dotnet run --project tests/windows/ClipMesh.Checks.csproj
-dotnet publish windows/ClipMesh.Windows.csproj -c Release --self-contained false -o 发布/v0.5.4/windows
+dotnet publish windows/ClipMesh.Windows.csproj -c Release --self-contained false -o 发布/v0.5.5/windows
 ```
 
 在 `relay` 目录运行 `go test ./...`。管理后台依赖见其 `requirements.txt`。Android使用JDK17、SDK35、Gradle8.7；Windows开发环境可用 `工具/构建安卓.ps1`，或按CI中的命令构建。源码不含账号、私钥、运行数据及安卓签名密钥。
