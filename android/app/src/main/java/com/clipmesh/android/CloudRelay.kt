@@ -32,20 +32,21 @@ internal class CloudRequestException(val statusCode: Int, path: String) : Illega
 
 internal class CloudApi(private val context: Context) {
     companion object { const val DEFAULT_ENDPOINT = "https://8790-agq2kpbpx72tsqb5tojyvru52e.instabox.tech" }
-    private val prefs = context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE)
+    private val prefs = SecurePrefs.get(context)
     val identity = AndroidIdentity.keyPair(context)
     val deviceId = AndroidIdentity.deviceId(context)
     val publicKey = Base64.getEncoder().encodeToString(identity.publicKey.encoded)
     val key: ByteArray get() = MessageDigest.getInstance("SHA-256").digest("clipmesh-cloud-v1".toByteArray() + Base64.getDecoder().decode(prefs.getString("encryption_key", "")!!).also { require(it.size == 32) })
     val keyTag: String get() = hex(MessageDigest.getInstance("SHA-256").digest(key))
     val endpoint: String get() = prefs.getString("cloud_endpoint", DEFAULT_ENDPOINT)!!
-    val token: String? get() = runCatching { prefs.getString("cloud_token_sealed", null)?.let { sealed ->
+    val token: String? get() = runCatching { check(LegalGate.hasLocal(context));DeviceSecurity.requireUnlocked(context); prefs.getString("cloud_token_sealed", null)?.let { sealed ->
         val bytes = Base64.getDecoder().decode(sealed); val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, tokenKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
     } }.getOrNull()
-    private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
-    fun close() { http.connectionPool.evictAll(); http.dispatcher.executorService.shutdown() }
+    @Volatile private var apiClosed=false
+    private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(20, TimeUnit.SECONDS).build()
+    fun close() { apiClosed=true;http.dispatcher.cancelAll();http.connectionPool.evictAll(); http.dispatcher.executorService.shutdown() }
     private fun tokenKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey("clipmesh-cloud-token-v1", null) as? SecretKey)?.let { return it }
@@ -60,6 +61,9 @@ internal class CloudApi(private val context: Context) {
     }
     fun validate(value: String): String { val uri = URI(value); require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null && uri.path in listOf("", "/")) { "云端地址必须是 HTTPS 根地址" }; return value.trimEnd('/') }
     fun call(path: String, body: JSONObject? = null, root: String = endpoint, authenticated: Boolean = true): String {
+        check(!apiClosed){"账号窗口已关闭"}
+        DeviceSecurity.requireUnlocked(context)
+        check(path=="logout"||LegalGate.hasCloud(context,root)){"请先阅读并单独同意该云端的数据处理"}
         val request = Request.Builder().url(validate(root) + "/cloud/v1/" + path)
         if (authenticated) request.header("Authorization", "Bearer " + (token ?: error("请先登录云端")))
         val raw = body?.toString() ?: ""
@@ -69,7 +73,7 @@ internal class CloudApi(private val context: Context) {
             val canonical = "clipmesh-cloud-request|${if (body == null) "GET" else "POST"}|/cloud/v1/$path|${token!!}|$bodyHash"
             request.header("X-ClipMesh-Proof", Base64.getEncoder().encodeToString(AndroidIdentity.sign(identity.privateKey, canonical.toByteArray())))
         }
-        http.newCall(request.build()).execute().use { response -> val raw = response.body?.string() ?: "{}";
+        http.newCall(request.build()).execute().use { response -> DeviceSecurity.requireUnlocked(context);check(path=="logout"||LegalGate.hasCloud(context,root));val raw = response.body?.string() ?: "{}";
             if (authenticated && path == "devices" && response.code == 401) prefs.edit().remove("cloud_token_sealed").putString("cloud_status", "云端登录失效，请重新登录；局域网配对保留").apply()
             if (!response.isSuccessful) throw CloudRequestException(response.code, path); return raw }
     }
@@ -83,78 +87,94 @@ internal class CloudApi(private val context: Context) {
         saveToken(result.getString("token")); check(prefs.edit().putString("cloud_endpoint", validate(root)).putString("cloud_username", username).putLong("cloud_since", since).commit())
     }
     fun devices(): JSONArray = JSONArray(call("devices"))
-    fun logout() { call("logout", JSONObject()); prefs.edit().remove("cloud_token_sealed").apply() }
+    fun logout() { try { call("logout", JSONObject()) } finally { prefs.edit().remove("cloud_token_sealed").apply() } }
     fun fingerprint(value: String = publicKey): String = hex(MessageDigest.getInstance("SHA-256").digest(Base64.getDecoder().decode(value))).take(12).uppercase()
     private fun hex(value: ByteArray) = value.joinToString("") { "%02x".format(it.toInt() and 255) }
 }
 
 // Owns one cloud socket. All payload retry storage belongs to ClipQueue on the
 // sending phone. There is at most one in-flight item per connection.
-internal class CloudLink(context: Context, private val receive: (String, ByteArray) -> Boolean,
-    private val sent: (String) -> Unit, private val tick: () -> Unit) : AutoCloseable {
-    private val api = CloudApi(context)
-    private val prefs = context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE)
-    private val executor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ClipMesh-Cloud").apply { isDaemon = true } }
-    private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
-    @Volatile private var socket: WebSocket? = null
-    @Volatile var connected = false; private set
-    @Volatile private var stopped = false
-    private var activeToken: String? = null
-    private var connecting = false
-    @Volatile private var generation = 0
-    private var inFlight: String? = null
-    private var sentAt = 0L
-    init { executor.scheduleWithFixedDelay({ runCatching { connectIfNeeded(); tick() }.onFailure { status("云端离线或登录失效；内容留在本机") } }, 0, 5, TimeUnit.SECONDS) }
-    private fun status(value: String) { prefs.edit().putString("cloud_status", value).apply() }
-    private fun connectIfNeeded() {
-        if (stopped) return
-        val token = api.token
-        if (token != activeToken) { socket?.cancel(); socket = null; connected = false; connecting = false; activeToken = token; synchronized(this) { inFlight = null } }
-        if (token == null) { status("云端未登录，局域网配对可继续使用"); return }
-        if (connected || connecting) return
-        val devices = api.devices(); var approved = false
-        for (i in 0 until devices.length()) devices.getJSONObject(i).let { if (it.getString("deviceId") == api.deviceId) approved = it.getBoolean("approved") }
-        if (!approved) { status("等待原设备批准连接"); return }
-        val url = api.validate(api.endpoint).replaceFirst("https://", "wss://") + "/cloud/v1/connect"
-        val proof = Base64.getEncoder().encodeToString(AndroidIdentity.sign(api.identity.privateKey, ("clipmesh-cloud-connect|" + token).toByteArray()))
-        connecting = true
-        val current = ++generation
-        socket = http.newWebSocket(Request.Builder().url(url).header("Authorization", "Bearer $token").header("X-ClipMesh-Proof", proof).build(), object : WebSocketListener() {
-            override fun onOpen(ws: WebSocket, response: Response) { if (stopped || activeToken != token || current != generation) { ws.cancel(); return }; connected = true; connecting = false; status("云端已连接（端到端加密）"); tick() }
-            override fun onMessage(ws: WebSocket, raw: String) {
-                if (stopped || activeToken != token || current != generation) return
-                if (raw.length > MobileLimits.WIRE_BYTES) { ws.close(1009, "too large"); return }
-                runCatching {
-                    val item = JSONObject(raw)
-                    if (item.getString("type") == "delivery") {
-                        val id = item.getString("id")
-                        val matched = synchronized(this@CloudLink) { val same = inFlight == id; if (same) inFlight = null; same }
-                        if (matched && item.getInt("targets") > 0 && item.getInt("targets") == item.getInt("delivered")) sent(id)
-                    } else if (item.getString("type") == "clip") {
-                        val devices = api.devices(); var publicKey: String? = null
-                        for (i in 0 until devices.length()) devices.getJSONObject(i).let { if (it.getString("deviceId") == item.getString("sourceDeviceId") && it.getBoolean("approved") && it.getString("keyTag") == api.keyTag) publicKey = it.getString("publicKey") }
-                        val canonical = "clip|${item.getString("id")}|${item.getString("sourceDeviceId")}|${item.getLong("createdAt")}|${item.getString("orderKey")}|${item.getString("kind")}|${item.getString("mimeType")}|${item.getString("nonce")}|${item.getString("ciphertext")}"
-                        val signer = Ed25519Signer(); signer.init(false, Ed25519PublicKeyParameters(Base64.getDecoder().decode(publicKey ?: return), 0))
-                        val signed = canonical.toByteArray(); signer.update(signed, 0, signed.size)
-                        if (signer.verifySignature(Base64.getDecoder().decode(item.getString("signature"))) && receive(raw, api.key)) {
-                            val canonicalReceipt = "clipmesh-cloud-received|${item.getString("id")}|${item.getString("sourceDeviceId")}|${api.deviceId}"
-                            ws.send(JSONObject().put("type", "received").put("id", item.getString("id")).put("sourceDeviceId", item.getString("sourceDeviceId"))
-                                .put("signature", Base64.getEncoder().encodeToString(AndroidIdentity.sign(api.identity.privateKey, canonicalReceipt.toByteArray()))).toString())
-                        }
+internal class CloudLink(context: Context,private val receive: (SecureClip)->Boolean,
+    private val sent: (String)->Unit,private val tick: ()->Unit,private val onWorker: ((()->Unit)->Unit),
+    private val allowed: ()->Boolean={ !DeviceSecurity.locked(context) }): AutoCloseable {
+    private val app=context.applicationContext
+    private val api=CloudApi(context)
+    private val prefs=SecurePrefs.get(context)
+    private val executor=Executors.newSingleThreadScheduledExecutor {r->Thread(r,"ClipMesh-Cloud").apply{isDaemon=true}}
+    private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).pingInterval(20,TimeUnit.SECONDS).readTimeout(0,TimeUnit.MILLISECONDS).build()
+    private val peers=java.util.concurrent.ConcurrentHashMap<String,String>()
+    private val trust=PeerTrust.get(context.filesDir)
+    private val secure=SecureSessions(context.filesDir,api.deviceId,api.key,api.identity.privateKey,"cloud",trust,
+        {clip->allowed()&&receive(clip)},{id,key->peers[id]==key},allowed)
+    @Volatile private var socket: WebSocket?=null
+    @Volatile var connected=false;private set
+    @Volatile private var stopped=false
+    private var activeToken: String?=null
+    private var connecting=false
+    @Volatile private var generation=0
+    init {
+        secure.wireAvailable={runCatching{executor.execute{flushWire()}}}
+        secure.onDelivered={id->if(allowed())sent(id)}
+        secure.onReady={tick()};secure.onStatus={status(it)}
+        executor.scheduleWithFixedDelay({if(!stopped&&allowed())runCatching{connectIfNeeded();if(connected)secure.announce();tick()}.onFailure{status("云端离线或安全会话未就绪；内容留在本机")}},0,5,TimeUnit.SECONDS)
+    }
+    private fun status(value: String){prefs.edit().putString("cloud_status",value).apply()}
+    private fun refreshPeers(): Boolean {
+        if(!allowed())return false
+        val rows=api.devices();var ownApproved=false;val next=linkedMapOf<String,String>()
+        for(i in 0 until rows.length()){val d=rows.getJSONObject(i);if(d.getString("deviceId")==api.deviceId)ownApproved=d.getBoolean("approved")
+            if(d.getBoolean("approved")&&d.getString("keyTag")==api.keyTag)next[d.getString("deviceId")]=d.getString("publicKey")}
+        peers.clear();peers.putAll(next);return ownApproved
+    }
+    private fun connectIfNeeded(){
+        if(stopped||!allowed())return
+        if(!LegalGate.hasCloud(app,api.endpoint)){socket?.cancel();socket=null;connected=false;connecting=false;secure.reset();status("云端尚未启用，局域网可正常使用");return}
+        val token=api.token
+        if(token!=activeToken){socket?.cancel();socket=null;connected=false;connecting=false;activeToken=token;secure.reset()}
+        if(token==null){status("云端未登录，局域网配对可继续使用");return}
+        if(!refreshPeers()){socket?.cancel();connected=false;status("等待原设备批准连接");return}
+        if(connected||connecting)return
+        val url=api.validate(api.endpoint).replaceFirst("https://","wss://")+"/cloud/v1/connect"
+        val proof=Base64.getEncoder().encodeToString(AndroidIdentity.sign(api.identity.privateKey,("clipmesh-cloud-connect|"+token).toByteArray()))
+        connecting=true;val current=++generation
+        socket=http.newWebSocket(Request.Builder().url(url).header("Authorization","Bearer $token").header("X-ClipMesh-Proof",proof).build(),object: WebSocketListener(){
+            override fun onOpen(ws: WebSocket,response: Response){if(stopped||!allowed()||activeToken!=token||current!=generation){ws.cancel();return};connected=true;connecting=false;secure.reset();secure.announce();status("云端已连接，正在建立独立安全会话");tick()}
+            override fun onMessage(ws: WebSocket,raw: String){
+                if(stopped||!allowed()||!LegalGate.hasCloud(app,api.endpoint)||activeToken!=token||current!=generation)return
+                if(raw.length>400*1024){ws.close(1009,"too large");return}
+                onWorker {
+                    if(stopped||!allowed()||current!=generation)return@onWorker
+                    runCatching{
+                        val item=JSONObject(raw);if(item.getString("type")!="clip")return@runCatching
+                        val id=item.getString("sourceDeviceId");val key=peers[id]?:return@runCatching
+                        if(!EnvelopeCodec.verify(raw,key))return@runCatching
+                        secure.receive(raw)
+                        // Receipt means this signed transport frame arrived, not that clipboard content was accepted.
+                        if(!allowed())return@runCatching
+                        val receipt="clipmesh-cloud-received|${item.getString("id")}|$id|${api.deviceId}"
+                        ws.send(JSONObject().put("type","received").put("id",item.getString("id")).put("sourceDeviceId",id)
+                            .put("signature",Base64.getEncoder().encodeToString(AndroidIdentity.sign(api.identity.privateKey,receipt.toByteArray()))).toString())
                     }
                 }
             }
-            override fun onClosed(ws: WebSocket, code: Int, reason: String) { if (current == generation) disconnected(token) }
-            override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) { if (current == generation) disconnected(token) }
+            override fun onClosed(ws: WebSocket,code: Int,reason: String){if(current==generation)disconnected()}
+            override fun onFailure(ws: WebSocket,t: Throwable,response: Response?){if(current==generation)disconnected()}
         })
     }
-    private fun disconnected(token: String) { if (activeToken != token) return; connected = false; connecting = false; socket = null; synchronized(this) { inFlight = null }; status("云端离线或登录失效；内容留在本机") }
-    @Synchronized fun send(item: PendingClip, payload: ByteArray): Boolean {
-        if (!connected || stopped || item.createdAt < prefs.getLong("cloud_since", Long.MAX_VALUE)) return false
-        if (inFlight != null && System.nanoTime() - sentAt < TimeUnit.SECONDS.toNanos(15)) return true
-        inFlight = item.id; sentAt = System.nanoTime()
-        val raw = EnvelopeCodec.seal(api.deviceId, api.key, api.identity.privateKey, item, payload)
-        if (socket?.send(raw) != true) { inFlight = null; return false }; return true
+    private fun disconnected(){connected=false;connecting=false;socket=null;secure.reset();status("云端离线；待发送内容留在本机")}
+    private fun flushWire(){
+        if(stopped||!allowed()||!LegalGate.hasCloud(app,api.endpoint)||!connected)return
+        val ws=socket?:return
+        while(!stopped&&allowed()&&connected){
+            if(ws.queueSize()>1024*1024){runCatching{executor.schedule({flushWire()},25,TimeUnit.MILLISECONDS)};return}
+            val raw=secure.dequeue()?:return
+            if(!ws.send(raw)){ws.cancel();return}
+        }
     }
-    override fun close() { stopped = true; connected = false; socket?.cancel(); executor.shutdownNow(); api.close(); http.connectionPool.evictAll(); http.dispatcher.executorService.shutdown() }
+    fun send(item: PendingClip,payload: ByteArray): Boolean {
+        if(stopped||!allowed()||!LegalGate.hasCloud(app,api.endpoint)||!connected||item.createdAt<prefs.getLong("cloud_since",Long.MAX_VALUE))return false
+        return secure.queue(item,payload)
+    }
+    fun suspendImmediately(){stopped=true;connected=false;socket?.cancel()}
+    override fun close(){stopped=true;connected=false;generation++;socket?.cancel();executor.shutdownNow();secure.close();api.close();http.connectionPool.evictAll();http.dispatcher.executorService.shutdown()}
 }

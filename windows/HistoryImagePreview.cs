@@ -51,7 +51,7 @@ public sealed class HistoryImagePreview : Border
             });
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) when (error is IOException or FormatException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
+        catch (Exception error) when (error is System.Security.Cryptography.CryptographicException or IOException or FormatException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
             if (!Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(() => {
                 if (generation == _generation && !cancellation.IsCancellationRequested) _message.Text = "图片预览不可用";
             });
@@ -59,7 +59,8 @@ public sealed class HistoryImagePreview : Border
     }
     static BitmapSource Decode(string path, CancellationToken cancellation)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var storage=new SecureStorage(Path.GetDirectoryName(Path.GetDirectoryName(path))!);
+        using var stream = new MemoryStream(storage.Read(path));
         if (stream.Length is <= 0 or > ClipLimits.MaxImageBytes) throw new IOException("Invalid image size");
         var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
         // WPF materializes every frame when Frames is accessed. Restrict the codec before that happens.

@@ -19,7 +19,10 @@ class CloudActivity : MobileActivity() {
     private var draftUsername = ""
 
     override fun onCreate(state: Bundle?) {
-        super.onCreate(state); api = CloudApi(this)
+        super.onCreate(state)
+        if(LegalGate.redirect(this))return
+        if(!LegalGate.hasCloud(this)){LegalGate.requestCloud(this){if(it)recreate()else finish()};return}
+        api = CloudApi(this)
         val content = ui.column()
         ui.heading(content, "账号与设备", "管理已登录的设备")
         panel = ui.card(content)
@@ -39,7 +42,7 @@ class CloudActivity : MobileActivity() {
         panel.removeAllViews()
         if (api.token == null) {
             label(if (registering) "创建账号" else "登录", 24f)
-            val username = field("用户名").apply { setText(draftUsername.ifEmpty { getSharedPreferences("clipmesh", MODE_PRIVATE).getString("cloud_username", "")!! }) }
+            val username = field("用户名").apply { setText(draftUsername.ifEmpty { SecurePrefs.get(this@CloudActivity).getString("cloud_username", "")!! }) }
             val password = field(if (registering) "密码（至少12位）" else "密码", true)
             val invitation = if (registering) field("管理员提供的邀请码") else null
             button(if (registering) "注册" else "登录") {
@@ -62,7 +65,7 @@ class CloudActivity : MobileActivity() {
             button(if (registering) "返回登录" else "使用邀请码注册") { draftUsername = username.text.toString(); registering = !registering; draw() }
         } else {
             label("设备管理", 24f)
-            label("已登录：" + getSharedPreferences("clipmesh", MODE_PRIVATE).getString("cloud_username", ""))
+            label("已登录：" + SecurePrefs.get(this@CloudActivity).getString("cloud_username", ""))
             button("刷新") { perform { refresh(); "" } }
             button("退出登录") { perform { api.logout(); runOnUiThread { draw() }; "已退出云端，局域网配对保留。" } }
         }
@@ -113,7 +116,7 @@ class CloudActivity : MobileActivity() {
             } }
         }
     }
-    private fun reconnect() { if (getSharedPreferences("clipmesh", MODE_PRIVATE).getBoolean("sync_enabled", false)) startForegroundService(Intent(this, SyncService::class.java).setAction(SyncService.ACTION_CONNECT)) }
-    override fun onDestroy() { worker.shutdown(); api.close(); super.onDestroy() }
+    private fun reconnect() { if (SecurePrefs.get(this@CloudActivity).getBoolean("sync_enabled", false)) startForegroundService(Intent(this, SyncService::class.java).setAction(SyncService.ACTION_CONNECT)) }
+    override fun onDestroy() { worker.shutdown(); if(::api.isInitialized)api.close(); super.onDestroy() }
 }
 

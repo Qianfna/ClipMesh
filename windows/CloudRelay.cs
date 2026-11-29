@@ -48,6 +48,7 @@ public sealed class CloudRelay : IDisposable
     CancellationTokenSource? _run;
     Task? _task;
     int _generation;
+    long _lastDeviceRefresh;
     public CloudSession? Session { get; private set; }
     public byte[] Key { get; }
     public string KeyTag { get; }
@@ -115,7 +116,13 @@ public sealed class CloudRelay : IDisposable
         var result = await Call(Session!.Endpoint, "devices");
         var devices = JsonSerializer.Deserialize<CloudDevice[]>(result.GetRawText(), Json) ?? Array.Empty<CloudDevice>();
         lock (_devices) { _devices.Clear(); foreach (var d in devices) _devices[d.DeviceId] = d; }
+        Interlocked.Exchange(ref _lastDeviceRefresh,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         return devices;
+    }
+    public bool IsApprovedPeer(string id,string publicKey){lock(_devices)return _devices.TryGetValue(id,out var d)&&d.Approved&&d.KeyTag==KeyTag&&d.PublicKey==publicKey;}
+    public async Task<bool> SendWire(ClipEnvelope envelope,CancellationToken cancellation){
+        var socket=_socket;if(socket?.State!=WebSocketState.Open||Session is null)return false;
+        await Write(socket,envelope.ToUtf8Json(),cancellation);return true;
     }
     public Task<JsonElement> Approve(CloudDevice device) => Call(Session!.Endpoint, "approve", new { deviceId = device.DeviceId, publicKey = device.PublicKey });
     public Task<JsonElement> Revoke(CloudDevice device, string password) => Call(Session!.Endpoint, "revoke", new { deviceId = device.DeviceId, password });
@@ -150,7 +157,7 @@ public sealed class CloudRelay : IDisposable
                 socket.Options.SetRequestHeader("X-ClipMesh-Proof", Convert.ToBase64String(ClipCrypto.Sign(_seed, Encoding.UTF8.GetBytes("clipmesh-cloud-connect|" + session.Token))));
                 socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
                 var uri = new UriBuilder(new Uri(ValidateEndpoint(session.Endpoint), "cloud/v1/connect")) { Scheme = "wss", Port = new Uri(session.Endpoint).Port }.Uri;
-                await socket.ConnectAsync(uri, cancellation); _socket = socket; Status?.Invoke("云端已连接（端到端加密）"); Ready?.Invoke();
+                await socket.ConnectAsync(uri, cancellation); _socket = socket; Status?.Invoke("云端已连接，等待独立安全会话"); Ready?.Invoke();
                 var buffer = new byte[16384];
                 while (socket.State == WebSocketState.Open)
                 {
@@ -167,8 +174,12 @@ public sealed class CloudRelay : IDisposable
                     else if (obj.GetProperty("type").GetString() == "clip")
                     {
                         var envelope = JsonSerializer.Deserialize<ClipEnvelope>(output.ToArray(), ClipEnvelope.JsonOptions)!;
-                        var peers = await Devices(); var peer = peers.FirstOrDefault(d => d.DeviceId == envelope.SourceDeviceId && d.Approved && d.KeyTag == KeyTag);
-                        if (peer is not null && Verify(envelope, peer.PublicKey) && Deliver is not null && await Deliver(envelope)) {
+                        if(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-Interlocked.Read(ref _lastDeviceRefresh)>5000)await Devices();
+                        CloudDevice[] peers;lock(_devices)peers=_devices.Values.ToArray();var peer = peers.FirstOrDefault(d => d.DeviceId == envelope.SourceDeviceId && d.Approved && d.KeyTag == KeyTag);
+                        if (peer is not null && Verify(envelope, peer.PublicKey)) {
+                            var handled=Deliver is not null&&await Deliver(envelope);
+                            // V2 packets are pairwise-targeted inside the encrypted frame. The gateway receipt is transport-only.
+                            if(!handled&&envelope.MimeType!="application/x-clipmesh-v2")continue;
                             var canonical = $"clipmesh-cloud-received|{envelope.Id:D}|{envelope.SourceDeviceId}|{DeviceId}";
                             var receipt = JsonSerializer.SerializeToUtf8Bytes(new { type = "received", id = envelope.Id, sourceDeviceId = envelope.SourceDeviceId,
                                 signature = Convert.ToBase64String(ClipCrypto.Sign(_seed, Encoding.UTF8.GetBytes(canonical))) }, Json);

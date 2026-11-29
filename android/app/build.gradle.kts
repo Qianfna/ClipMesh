@@ -3,9 +3,10 @@ import java.io.File
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android { namespace = "com.clipmesh.android"; compileSdk = 35
     buildToolsVersion = "35.0.0"
-    defaultConfig { applicationId = "com.clipmesh.android"; minSdk = 31; targetSdk = 35; versionCode = 15; versionName = "0.5.2" }
+    defaultConfig { testInstrumentationRunner = "com.clipmesh.android.SecurityInstrumentation"; applicationId = "com.clipmesh.android"; minSdk = 31; targetSdk = 35; versionCode = 16; versionName = "0.6.0" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests.all { it.systemProperty("clipmesh.projectRoot", rootProject.projectDir.parentFile.absolutePath); it.systemProperty("clipmesh.dotnet", System.getenv("CLIPMESH_DOTNET") ?: "dotnet") } }
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -45,3 +46,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+val legalAssets = tasks.register<Copy>("generateLegalAssets") {
+    from(listOf("PRIVACY.md", "LICENSE", "THIRD-PARTY-NOTICES.md").map { rootProject.projectDir.parentFile.resolve(it) })
+    from(rootProject.projectDir.parentFile.resolve("licenses")) { into("licenses") }
+    into(layout.buildDirectory.dir("generated/legal-assets/legal"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/legal-assets"))
+tasks.named("preBuild").configure { dependsOn(legalAssets) }

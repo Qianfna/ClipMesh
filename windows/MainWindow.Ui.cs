@@ -175,9 +175,10 @@ public partial class MainWindow
         content.Children.Add(DesktopUi.Card(DesktopUi.Group("同步与后台", "剪贴板监听 · 系统托盘", sync)));
         var devices = DesktopUi.Stack(); devices.Children.Add(DesktopUi.Button("连接手机", async () => { Navigate("home"); if (_lanGroup is not null) _lanGroup.IsExpanded = true; if (!_previewMode) await BeginPairingAsync(); }));
         devices.Children.Add(DesktopUi.Button("手机后台授权", AuthorizePhone));
+        devices.Children.Add(DesktopUi.Button("设备安全与身份校验", OpenDeviceSecurity));
         devices.Children.Add(DesktopUi.Button("授权帮助", () => MessageBox.Show(this, "手机端可通过 Shizuku 保留授权，或使用电脑授权工具。电脑临时授权在手机重启、桥接退出后需重新启用。", "手机后台授权", MessageBoxButton.OK, MessageBoxImage.Information)));
         content.Children.Add(DesktopUi.Card(DesktopUi.Group("设备连接", "局域网配对 · 手机后台授权", devices)));
-        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh 0.5.5", 16, true)); DesktopUi.Gap(about);
+        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh 0.6.0", 16, true)); DesktopUi.Gap(about);
         about.Children.Add(DesktopUi.Text("作者：Qianfna", 14)); DesktopUi.Gap(about, 6);
         about.Children.Add(DesktopUi.Text("© 2026 Qianfna", 13, muted: true));
         about.Children.Add(DesktopUi.Button("github.com/Qianfna/ClipMesh ↗", () => LegalNotice.OpenRepository(this)));

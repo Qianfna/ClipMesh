@@ -1,0 +1,17 @@
+# Noise implementation provenance
+
+ClipMesh v2 uses Noise_XX_25519_ChaChaPoly_SHA256. Noise.NET source is pinned to Metalnem/noise ec4a88dade1e70336b7f32d0e21d227bb7b523d6; noise-java is pinned to rweather/noise-java 49377b6dfc6a1e75740bce2318118291a57c0d6e. Both are MIT licensed; complete license notices are retained in licenses/.
+
+Adaptations: Windows removes unused native libsodium backends and uses existing BouncyCastle X25519/ChaCha20-Poly1305 plus platform SHA256. Noise.NET REKEY is corrected to select the first 32 ciphertext bytes, as specified by Noise. Java's ChaChaPoly CipherState adds standard REKEY using the reserved nonce and preserves its transport counter. Both DH adapters reject all-zero shared secrets, including low-order peer points. Local-file magic includes a binary marker that cannot be confused with ordinary UTF-8 clipboard text. Known retained legacy copies are migrated even when an old import marker is already present. A DPAPI/Keystore-sealed master record authenticates the initial legacy file and preference hashes; entries are consumed only after a protected write. Unrecognized plaintext and damaged encrypted headers never become a legacy fallback. Protected identity/index presence is retained so a missing identity is not silently regenerated.
+
+Protocol handshakes and transports are tested against published Cacophony vectors and an actual C#/JVM exchange.
+
+Both integrations deliberately restrict the primitive suite to 25519/ChaChaPoly/SHA256; unused AES/448/NewHope/BLAKE fallback backends are removed and there is no algorithm negotiation or downgrade.
+
+Application framing signs the complete outer envelope and encrypts it under a v2-domain-separated routing key, with no old-protocol fallback. Ed25519 identity pins authenticate each peer. The Noise prologue binds route, ordered device IDs, identities and session ID. Application frames bind sender, recipient, session, sequence, message ID, content kind/MIME/time, total length and fragment index/count. Each Noise transport frame is followed by standard one-way REKEY. Fresh connection epochs replace stale sessions after the peer restarts or unlocks. Unfinished handshakes have a 20-second limit. Established sessions rekey after every frame and perform a fresh DH handshake on reconnect, denial or lock; a clock timer does not interrupt an image midway through transfer. Plaintext reassembly has a global 64 MiB budget and its owned buffers are erased on reset.
+
+Payloads are chunked to 24 KiB and bounded by existing application size limits. Ciphertexts are ordered over WebSocket and application receipts are themselves protected by the pairwise Noise session. A shared encrypted journal retains up to 1024 accepted message identifiers across LAN/cloud failover, without retaining clipboard text. A locally blocked identity is never automatically trusted again.
+
+Forward secrecy is a protocol property under erasure assumptions. Managed runtimes and compromised endpoints can expose active data or key material. This integration has tests, not an independent cryptographic audit, and is not a Signal Double Ratchet implementation or a post-compromise-security claim.
+
+Cloud gateway receipts acknowledge signed transport-frame arrival, including frames addressed to another approved peer inside the encrypted wrapper. They never remove the application outbox. Only the intended peer's Noise-protected application receipt does that; this also prevents ignored broadcast frames from exhausting gateway tracking quotas.

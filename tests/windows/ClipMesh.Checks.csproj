@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../windows/SecureStorage.cs" Link="SecureStorage.cs" />
     <Compile Include="../../windows/ClipStore.cs" Link="ClipStore.cs" />
     <Compile Include="../../windows/Protocol.cs" Link="Protocol.cs" />
     <Compile Include="../../windows/RelayTransport.cs" Link="RelayTransport.cs" />

@@ -8,7 +8,7 @@ static class ManagedRelayChecks
 {
     public static async Task Run(Action<bool, string> check, string directory)
     {
-        var executable = Path.Combine(Environment.CurrentDirectory, "发布", "v0.4.1", "relay", "clipmesh-relay.exe");
+        var executable = Path.Combine(Environment.CurrentDirectory, "build", "qa", "security-060", "clipmesh-relay.exe");
         if (!File.Exists(executable)) throw new FileNotFoundException("Build bundled relay before running lifecycle checks", executable);
         Directory.CreateDirectory(directory);
         RelaySettings settings;

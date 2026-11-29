@@ -9,6 +9,8 @@ import java.io.File
 import java.util.UUID
 
 class ClipQueueTest {
+    @org.junit.Before fun protectFixtures() { ProtectedFiles.install(temporary.root,StorageCipher(ByteArray(32){it.toByte()})) }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun countBudgetRetainsNewestAndRemovesPayloads() {
@@ -55,7 +57,7 @@ class ClipQueueTest {
     @Test fun corruptedIndexIsPreservedAndReported() {
         val directory = temporary.newFolder()
         File(directory, "index.json").writeText("{broken}")
-        try { ClipQueue(directory); fail("Corrupt index was hidden") } catch (_: org.json.JSONException) { }
+        try { ClipQueue(directory); fail("Corrupt index was hidden") } catch (_: SecurityException) { }
         assertEquals("{broken}", File(directory, "index.json").readText())
     }
 

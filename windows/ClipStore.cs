@@ -32,6 +32,7 @@ public sealed class ClipStore
 {
     const string ClearMarker = "clear-records.pending";
     readonly string _root;
+    readonly SecureStorage _secure;
     readonly string _blobs;
     readonly List<StoredClip> _history;
     readonly List<StoredClip> _outbox;
@@ -41,13 +42,19 @@ public sealed class ClipStore
 
     public ClipStore(string root)
     {
-        _root = root;
+        _root = root; _secure = new SecureStorage(root);
         _blobs = Path.Combine(root, "clips");
         Directory.CreateDirectory(_blobs);
         bool resumeClear = File.Exists(Path.Combine(_root, ClearMarker));
         _history = resumeClear ? new() : ReadIndex("history-index.json");
         _outbox = resumeClear ? new() : ReadIndex("outbox-index.json");
         if (resumeClear) { CompleteClear(); return; }
+        var migrated=new Dictionary<string,string>();
+        foreach(var row in _history.Concat(_outbox).ToArray())if(!migrated.ContainsKey(row.Blob)){
+            var data=_secure.Read(BlobPath(row.Blob));try{var next=_secure.Fingerprint(data);migrated[row.Blob]=next;if(next!=row.Blob)_secure.Write(BlobPath(next),data);}finally{CryptographicOperations.ZeroMemory(data);}
+        }
+        for(int i=0;i<_history.Count;i++)_history[i]=_history[i] with{Blob=migrated[_history[i].Blob]};
+        for(int i=0;i<_outbox.Count;i++)_outbox[i]=_outbox[i] with{Blob=migrated[_outbox[i].Blob]};
         Trim(_history, ClipLimits.HistoryCount);
         Trim(_outbox, ClipLimits.OutboxCount);
         Commit();
@@ -58,24 +65,25 @@ public sealed class ClipStore
     List<StoredClip> ReadIndex(string name)
     {
         var path = Path.Combine(_root, name);
-        if (!File.Exists(path)) return new();
+        if (!_secure.Exists(path)) return new();
         // A corrupt index is reported to the caller, never silently replaced by an empty history.
-        using var input = File.OpenRead(path);
-        return (JsonSerializer.Deserialize<List<StoredClip>>(input) ?? new())
-            .Where(x => ValidBlob(x.Blob) && ClipLimits.Accepts(x.Kind, x.PayloadBytes) &&
-                File.Exists(BlobPath(x.Blob)) && new FileInfo(BlobPath(x.Blob)).Length == x.PayloadBytes).ToList();
+        var rows=_secure.ReadJson<List<StoredClip>>(path)??new();
+        foreach(var row in rows){
+            if(!ValidBlob(row.Blob)||!ClipLimits.Accepts(row.Kind,row.PayloadBytes))throw new IOException("Invalid protected history metadata; original retained");
+            var bytes=_secure.Read(BlobPath(row.Blob));try{if(bytes.LongLength!=row.PayloadBytes)throw new IOException("Protected clipboard payload size mismatch");}finally{CryptographicOperations.ZeroMemory(bytes);}
+        }
+        return rows;
     }
 
     public StoredClip Add(ClipRecord item, bool queue)
     {
         if (File.Exists(Path.Combine(_root, ClearMarker))) throw new IOException("Record clearing must be retried first");
         if (!ClipLimits.Accepts(item.Kind, item.Payload.Length)) throw new ArgumentException("Clipboard item exceeds size limit");
-        var blob = Convert.ToHexString(SHA256.HashData(item.Payload));
+        var blob = _secure.Fingerprint(item.Payload);
         var path = BlobPath(blob);
         if (!File.Exists(path))
         {
-            File.WriteAllBytes(path + ".tmp", item.Payload);
-            File.Move(path + ".tmp", path, true);
+            _secure.Write(path, item.Payload);
         }
         var row = new StoredClip(Guid.NewGuid(), item.Kind, item.MimeType, blob,
             item.Payload.Length, item.CreatedAt, item.Preview);
@@ -91,7 +99,7 @@ public sealed class ClipStore
         return row;
     }
 
-    public byte[] ReadPayload(StoredClip item) => File.ReadAllBytes(BlobPath(item.Blob));
+    public byte[] ReadPayload(StoredClip item) => _secure.Read(BlobPath(item.Blob));
 
     public void MarkSent(Guid id)
     {
@@ -148,15 +156,7 @@ public sealed class ClipStore
     void WriteIndex(string name, List<StoredClip> items)
     {
         var path = Path.Combine(_root, name);
-        using (var output = File.Create(path + ".tmp")) JsonSerializer.Serialize(output, items);
-        // A recently closed file may still be held briefly by an indexer or scanner.
-        // Keep the committed file intact and retry the atomic rename for a bounded time.
-        for (int attempt = 0; ; attempt++)
-        {
-            try { File.Move(path + ".tmp", path, true); break; }
-            catch (Exception ex) when (attempt < 5 && ex is IOException or UnauthorizedAccessException)
-            { Thread.Sleep(10 * (attempt + 1)); }
-        }
+        _secure.WriteJson(path, items);
     }
 
     void DeleteIfUnused(string blob)
@@ -171,18 +171,22 @@ public sealed class ClipStore
     public async Task ImportLegacyAsync()
     {
         var marker = Path.Combine(_root, "storage-v2-imported");
+        foreach(var name in new[]{"history.json","outbox.jsonl","history-index.json.tmp","outbox-index.json.tmp"}){
+            var legacy=Path.Combine(_root,name);if(File.Exists(legacy)){var bytes=_secure.Read(legacy);CryptographicOperations.ZeroMemory(bytes);}
+        }
+        foreach(var legacy in Directory.EnumerateFiles(_blobs,"*.tmp"))if(ValidBlob(Path.GetFileNameWithoutExtension(legacy))){var bytes=_secure.Read(legacy);CryptographicOperations.ZeroMemory(bytes);}
         if (File.Exists(marker)) return;
         var history = Path.Combine(_root, "history.json");
         if (File.Exists(history))
         {
-            using var input = File.OpenRead(history);
+            using var input = new MemoryStream(_secure.Read(history));
             await foreach (var item in JsonSerializer.DeserializeAsyncEnumerable<ClipRecord>(input))
                 if (item is not null && ClipLimits.Accepts(item.Kind, item.Payload.Length)) AddImported(item, false);
         }
         var queue = Path.Combine(_root, "outbox.jsonl");
         if (File.Exists(queue))
         {
-            using var input = File.OpenText(queue);
+            using var input = new StreamReader(new MemoryStream(_secure.Read(queue)));
             while (await input.ReadLineAsync() is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
@@ -195,7 +199,7 @@ public sealed class ClipStore
 
     void AddImported(ClipRecord item, bool queue)
     {
-        var blob = Convert.ToHexString(SHA256.HashData(item.Payload));
+        var blob = _secure.Fingerprint(item.Payload);
         var existing = _history.Concat(_outbox).FirstOrDefault(x => x.Blob == blob && x.CreatedAt == item.CreatedAt);
         if (existing is not null)
         {

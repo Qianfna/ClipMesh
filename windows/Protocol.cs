@@ -46,6 +46,13 @@ public static class ClipCrypto
         count += cipher.DoFinal(plaintext, count);
         return plaintext[..count];
     }
+    public static bool VerifyEnvelope(ClipEnvelope e,string publicKey)
+    {
+        try {var canonical=$"{e.Type}|{e.Id:D}|{e.SourceDeviceId}|{e.CreatedAt}|{e.OrderKey}|{e.Kind}|{e.MimeType}|{e.Nonce}|{e.Ciphertext}";
+            var verifier=new Ed25519Signer();verifier.Init(false,new Ed25519PublicKeyParameters(Convert.FromBase64String(publicKey),0));
+            var bytes=Encoding.UTF8.GetBytes(canonical);verifier.BlockUpdate(bytes,0,bytes.Length);return verifier.VerifySignature(Convert.FromBase64String(e.Signature));
+        }catch{return false;}
+    }
     public static byte[] Sign(ReadOnlySpan<byte> seed, ReadOnlySpan<byte> message)
     {
         if (seed.Length != 32) throw new ArgumentException("Ed25519 seed must be 32 bytes", nameof(seed));

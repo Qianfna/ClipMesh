@@ -15,7 +15,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class HistoryActivity : MobileActivity() {
-    private val prefs by lazy { getSharedPreferences("clipmesh", MODE_PRIVATE) }
+    private val prefs by lazy { SecurePrefs.get(this) }
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var rows: LinearLayout
     private lateinit var count: TextView

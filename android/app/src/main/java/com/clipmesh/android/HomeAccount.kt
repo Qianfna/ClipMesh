@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 /** Home login uses the existing account protocol and never keeps passwords in view state. */
 internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
     private val ui = MobileUi(host)
-    private val prefs = host.getSharedPreferences("clipmesh", Activity.MODE_PRIVATE)
+    private val prefs = SecurePrefs.get(host)
     private val api = CloudApi(host)
     private val worker = Executors.newSingleThreadExecutor()
     private val card = ui.card(parent)
@@ -24,6 +24,11 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
     init { draw() }
     fun refresh() { if (!closed && loggedIn != (api.token != null)) draw() }
     private fun draw() {
+        if(!LegalGate.hasCloud(host)){
+            card.removeAllViews();card.addView(ui.text("可选云端",22f,MobileUi.ink,true));ui.caption(card,"美国 Instabox 服务器；本机历史与局域网无需登录。")
+            card.addView(ui.button("阅读并选择云端服务"){LegalGate.requestCloud(host){if(!closed&&!host.isDestroyed)draw()}})
+            status=ui.caption(card,"云端尚未启用");return
+        }
         loggedIn = api.token != null
         card.removeAllViews()
         if (loggedIn) {

@@ -12,7 +12,7 @@ internal class LocalRecords(private val files: File, private val cache: File) {
     companion object { const val CLEAR_MARKER = "clear-records.pending" }
     fun appendReceived(envelope: JSONObject, bytes: Int) {
         val file = File(files, "received-index.json")
-        val rows = if (file.exists()) JSONArray(file.readText()) else JSONArray()
+        val rows = if (ProtectedFiles.exists(file)) ProtectedFiles.array(file) else JSONArray()
         val row = JSONObject().put("id", envelope.getString("id")).put("createdAt", envelope.getLong("createdAt"))
             .put("kind", envelope.getString("kind")).put("bytes", bytes)
         val result = JSONArray()
@@ -37,10 +37,7 @@ internal class LocalRecords(private val files: File, private val cache: File) {
     }
 
     private fun writeReceived(rows: JSONArray) {
-        val temporary = File(files, "received-index.json.tmp")
-        temporary.writeText(rows.toString())
-        Files.move(temporary.toPath(), File(files, "received-index.json").toPath(),
-            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        ProtectedFiles.writeText(File(files,"received-index.json"),rows.toString())
     }
 
     private fun delete(file: File) {

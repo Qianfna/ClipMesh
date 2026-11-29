@@ -40,14 +40,16 @@ public sealed class ManagedRelayHost : IDisposable
 
     public static Task<ManagedRelayHost> ResumeAsync(string root, RelaySettings settings, CancellationToken token, string? executable = null)
     {
-        var owner = JsonSerializer.Deserialize<Owner>(File.ReadAllText(Path.Combine(root, Marker))) ?? throw new JsonException();
+        var owner = ReadOwner(root) ?? throw new JsonException();
         return StartCoreAsync(root, settings, owner, token, executable);
     }
 
+    static Owner? ReadOwner(string root) { using var store=new SecureStorage(root);return store.ReadJson<Owner>(Path.Combine(root,Marker)); }
+
     static void WriteAtomic<T>(string path, T value)
     {
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value));
-        File.Move(path + ".tmp", path, true);
+        using var storage = new SecureStorage(Path.GetDirectoryName(path)!);
+        storage.WriteJson(path, value);
     }
 
     static async Task<ManagedRelayHost> StartCoreAsync(string root, RelaySettings settings, Owner owner, CancellationToken token, string? executable)

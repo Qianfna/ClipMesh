@@ -22,7 +22,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : MobileActivity() {
-    private val prefs by lazy { getSharedPreferences("clipmesh", MODE_PRIVATE) }
+    private val prefs by lazy { SecurePrefs.get(this) }
     private lateinit var status: TextView
     private lateinit var backgroundStatus: TextView
     private lateinit var quickStatus: TextView
@@ -34,6 +34,7 @@ class MainActivity : MobileActivity() {
     private lateinit var account: HomeAccount
     private var selectedComputer: String? = null
     private var pairingBusy = false
+    private var protectedDataReady=true
     private var preferManualPairing = false
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "sync_status" || key == "auto_status") runOnUiThread { refreshStatus() }
@@ -41,10 +42,13 @@ class MainActivity : MobileActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        if(LegalGate.redirect(this))return
+        try {
         importPairing(intent?.data)
         val content = ui.column()
         ui.heading(content, "设备连接", "在手机与电脑之间，接续复制")
         account = HomeAccount(this, content)
+        pairingWorker.execute {runCatching {LocalInbox.open(this)}.onFailure {runOnUiThread {if(!isFinishing&&::status.isInitialized)status.text="旧记录保护未全部完成，原数据保留；请检查存储后重试"}}}
         val lan = ui.disclosure(content, "局域网连接", "同一 Wi-Fi · 无需登录", "wifi", onExpand = { searchComputers() })
         lan.addView(ui.text("连接你的电脑", 18f, MobileUi.ink, true))
         pairingCode = ui.addField(lan, "电脑上的 6 位配对码", viewId = R.id.pairing_code).apply {
@@ -71,6 +75,7 @@ class MainActivity : MobileActivity() {
         showPage("home", content)
         refreshStatus(); handleShare(intent)
         prepareAdbBridge(intent)
+        }catch(_: Exception){showProtectedDataError()}
     }
 
     private fun button(label: String, action: () -> Unit) = ui.button(label, false, action)
@@ -213,17 +218,28 @@ class MainActivity : MobileActivity() {
             Intent(this, SyncService::class.java).setAction(SyncService.ACTION_PREPARE_ADB)
                 .putExtra(SyncService.EXTRA_ADB_PORT, port).putExtra(SyncService.EXTRA_ADB_NONCE, nonce))
     }
+    private fun showProtectedDataError(){
+        protectedDataReady=false
+        stopService(Intent(this,SyncService::class.java))
+        val panel=ui.column();panel.setPadding(ui.dp(24),ui.dp(36),ui.dp(24),ui.dp(24))
+        panel.addView(ui.text("受保护数据暂时无法读取",22f,MobileUi.ink,true))
+        ui.caption(panel,"原数据已保留，没有清空或重建身份。请保留数据目录和系统密钥，不要直接降级或卸载。隐私联系：qianfan_work@outlook.com")
+        panel.addView(ui.button("重试，不清空数据"){recreate()})
+        panel.addView(ui.button("退出"){finishAffinity()})
+        setContentView(android.widget.ScrollView(this).apply{addView(panel)})
+    }
     override fun onResume() {
-        super.onResume(); prefs.registerOnSharedPreferenceChangeListener(changes); refreshStatus()
-        if (prefs.getBoolean("auto_connect", true) && !prefs.getString("endpoint", "").isNullOrBlank() && !SyncService.isRunning) saveAndConnect()
+        super.onResume(); if(!LegalGate.hasLocal(this)||!protectedDataReady)return;
+        try {prefs.registerOnSharedPreferenceChangeListener(changes);refreshStatus()}catch(_: Exception){showProtectedDataError();return}
+        try{if (prefs.getBoolean("auto_connect", true) && !prefs.getString("endpoint", "").isNullOrBlank() && !SyncService.isRunning) saveAndConnect()}catch(_: Exception){showProtectedDataError()}
 
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && SyncService.isRunning && prefs.getBoolean("sync_enabled", false))
+        if (hasFocus && protectedDataReady && LegalGate.hasLocal(this) && SyncService.isRunning && prefs.getBoolean("sync_enabled", false))
             startService(Intent(this, SyncService::class.java).setAction("com.clipmesh.android.CAPTURE"))
     }
-    override fun onPause() { prefs.unregisterOnSharedPreferenceChangeListener(changes); pairingDiscovery?.stop(); super.onPause() }
+    override fun onPause() { if(LegalGate.hasLocal(this)&&protectedDataReady)prefs.unregisterOnSharedPreferenceChangeListener(changes); pairingDiscovery?.stop(); super.onPause() }
     override fun onNewIntent(value: Intent) {
         super.onNewIntent(value); setIntent(value)
         if (importPairing(value.data)) saveAndConnect()

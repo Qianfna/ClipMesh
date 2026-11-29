@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <Version>0.5.5</Version>
+    <Version>0.6.0</Version>
     <ApplicationIcon>Assets/ClipMesh.ico</ApplicationIcon>
     <Authors>Qianfna</Authors>
     <Copyright>Copyright (c) 2026 Qianfna</Copyright>

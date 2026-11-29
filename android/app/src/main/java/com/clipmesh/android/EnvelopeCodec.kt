@@ -36,6 +36,11 @@ internal object EnvelopeCodec {
             .put("nonce", nonceText).put("ciphertext", sealedText).put("signature", encoder.encodeToString(signer.generateSignature())).toString()
     }
 
+    fun verify(raw: String,publicKey: String): Boolean = runCatching {
+        val x=JSONObject(raw);val canonical="${x.getString("type")}|${x.getString("id")}|${x.getString("sourceDeviceId")}|${x.getLong("createdAt")}|${x.getString("orderKey")}|${x.getString("kind")}|${x.getString("mimeType")}|${x.getString("nonce")}|${x.getString("ciphertext")}"
+        val verifier=Ed25519Signer();verifier.init(false,org.bouncycastle.crypto.params.Ed25519PublicKeyParameters(decoder.decode(publicKey),0));val data=canonical.toByteArray();verifier.update(data,0,data.size);verifier.verifySignature(decoder.decode(x.getString("signature")))
+    }.getOrDefault(false)
+
     fun open(raw: String, key: ByteArray, ownDeviceId: String): OpenedClip {
         require(raw.length <= MobileLimits.WIRE_BYTES && key.size == 32)
         val envelope = JSONObject(raw)

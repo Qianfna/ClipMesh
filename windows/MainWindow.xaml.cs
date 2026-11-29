@@ -25,6 +25,10 @@ public partial class MainWindow : Window
     WebSocketRelayTransport? _transport;
     RelaySettings? _settings;
     CloudRelay? _cloud;
+    PeerTrust? _peerTrust;
+    SecureSessions? _secureLan, _secureCloud;
+    readonly SemaphoreSlim _lanWireGate=new(1,1),_cloudWireGate=new(1,1);
+    readonly HashSet<string> _askedPeers=new();
     readonly TextBlock _cloudStatus = new() { Text = "云端未登录；局域网配对后即可使用", TextWrapping = TextWrapping.Wrap };
     readonly HashSet<Guid> _receivedIds = new();
     readonly System.Windows.Threading.DispatcherTimer _retryDelivery = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -45,7 +49,11 @@ public partial class MainWindow : Window
         _root = dataRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipMesh");
         InitializeComponent(); History.ItemsSource = _history;
         CollectionViewSource.GetDefaultView(_history).Filter = value => value is StoredClip item && (_historyFilter == "all" || item.Kind == _historyFilter);
-        _retryDelivery.Tick += async (_, _) => await FlushOutboxAsync(); if (!_previewMode) _retryDelivery.Start();
+        _retryDelivery.Tick += async (_, _) => {
+            if(_transport is not null)_secureLan?.Announce();
+            if(_cloud?.Connected==true)_secureCloud?.Announce();
+            await FlushOutboxAsync();
+        }; if (!_previewMode) _retryDelivery.Start();
         SourceInitialized += (_, _) =>
         {
             if (_previewMode) return;
@@ -59,7 +67,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _lifetime.Cancel(); _transport?.Abort(); _monitor?.Dispose(); _managedRelay?.Dispose();
-            _retryDelivery.Stop(); _cloud?.Dispose();
+            _retryDelivery.Stop(); _secureLan?.Dispose(); _secureCloud?.Dispose(); _cloud?.Dispose();
             if (_pairing is not null) _ = _pairing.DisposeAsync();
             if (_tray is not null) { _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); }
         };
@@ -74,25 +82,29 @@ public partial class MainWindow : Window
             RefreshHistory();
             Status.Text = "正在监听本机剪贴板";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or System.Security.Cryptography.CryptographicException)
         {
             _store = null; Status.Text = "本地记录无法读取，原文件已保留；请检查数据目录"; return;
         }
         if (_previewMode) { Status.Text = "本地记录预览"; return; }
         _pairButton.IsEnabled = true;
         var file = Path.Combine(_root, "relay.json");
-        if (!File.Exists(file)) { Status.Text = "首次使用，正在自动准备手机连接"; await BeginPairingAsync(reveal: false); return; }
         try
         {
-            using var input = File.OpenRead(file);
-            _settings = JsonSerializer.Deserialize<RelaySettings>(input) ?? throw new JsonException();
+            using var storage = new SecureStorage(_root);
+            if(!storage.Exists(file)){Status.Text="首次使用，正在准备手机连接";await BeginPairingAsync(reveal:false);return;}
+            var stale=Path.Combine(_root,"relay.json.tmp");if(File.Exists(stale)){var bytes=storage.Read(stale);System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);}
+            _settings = storage.ReadJson<RelaySettings>(file) ?? throw new JsonException();
             _encryptionKey = Convert.FromBase64String(_settings.EncryptionKey);
             _signingSeed = Convert.FromBase64String(_settings.SigningSeed);
             if (_encryptionKey.Length != 32 || _signingSeed.Length != 32 ||
                 !Uri.TryCreate(_settings.Endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("ws" or "wss"))
                 throw new FormatException();
+            var actualPublic=new Org.BouncyCastle.Crypto.Parameters.Ed25519PrivateKeyParameters(_signingSeed,0).GeneratePublicKey().GetEncoded();
+            if(!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(actualPublic,Convert.FromBase64String(_settings.SigningPublicKey)))throw new FormatException("设备身份配置不一致");
             if (File.Exists(Path.Combine(_root, ManagedRelayHost.Marker)))
                 _managedRelay = await ManagedRelayHost.ResumeAsync(_root, _settings, _lifetime.Token);
+            InitializeSecureSessions();
             _relayTask = RunRelayAsync();
             EnsureCloud();
         }
@@ -126,11 +138,13 @@ public partial class MainWindow : Window
             if (_pairing is not null) { await _pairing.DisposeAsync(); _pairing = null; }
             if (_settings is null)
             {
-                if (File.Exists(Path.Combine(_root, "relay.json"))) throw new IOException("Existing relay settings require repair");
+                using var existing=new SecureStorage(_root);
+                if (existing.Exists(Path.Combine(_root, "relay.json"))) throw new IOException("Existing relay settings require repair");
                 _managedRelay = await ManagedRelayHost.CreateAsync(_root, _lifetime.Token);
                 _settings = _managedRelay.Settings;
                 _encryptionKey = Convert.FromBase64String(_settings.EncryptionKey);
                 _signingSeed = Convert.FromBase64String(_settings.SigningSeed);
+                InitializeSecureSessions();
                 _relayTask = RunRelayAsync();
                 EnsureCloud();
             }
@@ -202,11 +216,11 @@ public partial class MainWindow : Window
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(15));
                 await transport.ConnectAsync(timeout.Token);
-                _transport = transport;
-                if (!_paused) Status.Text = "已连接中继";
+                _transport = transport; _secureLan?.Reset(); _secureLan?.Announce();
+                if (!_paused) Status.Text = "中继已连接，等待建立独立安全会话";
                 await FlushOutboxAsync();
                 var connectedAt = DateTime.UtcNow;
-                await foreach (var envelope in transport.ReceiveAsync(_lifetime.Token)) ApplyRemote(envelope);
+                await foreach (var envelope in transport.ReceiveAsync(_lifetime.Token)) { if(!_paused)_secureLan?.Receive(envelope); }
                 if (DateTime.UtcNow - connectedAt > TimeSpan.FromSeconds(30)) delaySeconds = 2;
             }
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { break; }
@@ -226,21 +240,15 @@ public partial class MainWindow : Window
         if (!await _sendGate.WaitAsync(0, _lifetime.Token)) return;
         try
         {
-            while (!_paused && _store.Outbox.Count > 0)
-            {
-                var localAvailable = _transport is { } local && await local.HasPeerAsync(_lifetime.Token);
-                var item = localAvailable ? _store.Outbox[0] : _store.Outbox.FirstOrDefault(x => _cloud?.CanSend(x) == true);
-                if (item is null) break;
-                var payload = _store.ReadPayload(item);
-                var envelope = ClipEnvelope.FromPlaintext(_settings!.DeviceId, item.Kind, item.MimeType,
-                    payload, _encryptionKey!, _signingSeed!, item.Id);
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                if (localAvailable && _transport is { } transport)
-                    await transport.SendAsync(envelope, timeout.Token);
-                else if (_cloud is null || !await _cloud.Send(item, payload, timeout.Token)) break;
-                _store.MarkSent(item.Id);
-            }
+            var localAvailable = _transport is { } local && await local.HasPeerAsync(_lifetime.Token);
+            var item = localAvailable ? _store.Outbox.FirstOrDefault() : _store.Outbox.FirstOrDefault(x=>_cloud?.CanSend(x)==true);
+            if(item is null)return;
+            var payload=_store.ReadPayload(item);
+            try {
+                var channel=localAvailable?_secureLan:_secureCloud;
+                if(channel?.Queue(item,payload)!=true && !_paused)Status.Text="等待对端升级至 0.6.0 并建立安全会话";
+            } finally {System.Security.Cryptography.CryptographicOperations.ZeroMemory(payload);}
+
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch { _transport?.Abort(); if (!_paused) Status.Text = "本地已保存，等待中继连接"; }
@@ -256,34 +264,76 @@ public partial class MainWindow : Window
         _cloud = new CloudRelay(_root, _settings, restoreSession: restoreCloud, authorizeEndpoint: endpoint => LegalNotice.HasCloudConsent(_root, endpoint));
         if (!restoreCloud) _cloudStatus.Text = "云端尚未启用；局域网功能可正常使用";
         _cloud.Status += text => Dispatcher.BeginInvoke(() => { _cloudStatus.Text = text; _account?.RefreshAccount(); });
-        _cloud.Deliver = envelope => Dispatcher.InvokeAsync(() => ApplyRemote(envelope, _cloud.Key)).Task;
-        _cloud.Ready += () => Dispatcher.BeginInvoke(async () => await FlushOutboxAsync());
+        _secureCloud = CreateSecureSession("cloud",_cloud.Key,(id,key)=>_cloud.IsApprovedPeer(id,key));
+        _cloud.Deliver = envelope => Dispatcher.InvokeAsync(() => !_paused && _secureCloud.Receive(envelope)).Task;
+        _cloud.Ready += () => Dispatcher.BeginInvoke(() => { _secureCloud.Reset(); _secureCloud.Announce(); });
         _cloud.Start(); _account?.RefreshAccount();
     }
 
-    bool ApplyRemote(ClipEnvelope envelope, byte[]? cloudKey = null)
+    void InitializeSecureSessions()
     {
-        if (_paused || _store is null || envelope.SourceDeviceId == _settings?.DeviceId) return false;
-        if (_receivedIds.Contains(envelope.Id)) return true;
-        try
-        {
-            var plain = ClipCrypto.Open(cloudKey ?? _encryptionKey!, Convert.FromBase64String(envelope.Nonce), Convert.FromBase64String(envelope.Ciphertext));
-            if (!ClipLimits.Accepts(envelope.Kind, plain.Length)) return false;
-            if (envelope.Kind == "text") Clipboard.SetText(Encoding.UTF8.GetString(plain));
-            else
-            {
-                using var stream = new MemoryStream(plain);
-                var image = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
-                Clipboard.SetImage(image);
+        if(_settings is null||_encryptionKey is null||_signingSeed is null)return;
+        _peerTrust??=new PeerTrust(_root);
+        _peerTrust.ApproveUnknown=(id,fingerprint)=> {
+            if(_askedPeers.Count>=8||!_askedPeers.Add(id))return false;
+            return MessageBox.Show(this,$"发现升级后的设备：{id}\n\n请打开对端 ClipMesh 的“设备安全”，核对它的身份校验码：\n{fingerprint}\n\n只有一致且属于你的设备时才允许。拒绝后可在设备安全中重新核对。", "固定设备身份",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+        };
+        _secureLan?.Dispose();_secureLan=CreateSecureSession("lan",_encryptionKey);
+    }
+    SecureSessions CreateSecureSession(string route,byte[] key,Func<string,string,bool>? authorize=null)
+    {
+        var session=new SecureSessions(_root,_settings!.DeviceId,key,_signingSeed!,route,_peerTrust!,AcceptSecureClip,authorize);
+        session.WireAvailable+=()=>{_ = FlushSecureWire(route);};
+        session.Ready+=()=>{if(!_paused){if(route=="cloud")_cloudStatus.Text="云端独立安全会话已建立";else Status.Text="独立安全会话已建立";}_ = FlushOutboxAsync();};
+        session.Status+=text=>Status.Text=text;
+        session.Delivered+=id=>{
+            if(_store is not null&&Guid.TryParse(id,out var guid)){_store.MarkSent(guid);RefreshHistory();_ = FlushOutboxAsync();}
+        };
+        return session;
+    }
+    async Task FlushSecureWire(string route)
+    {
+        var gate=route=="lan"?_lanWireGate:_cloudWireGate;
+        if(!await gate.WaitAsync(0))return;
+        try{
+            var channel=route=="lan"?_secureLan:_secureCloud;
+            while(!_paused&&!_lifetime.IsCancellationRequested&&channel?.TryDequeue(out var envelope)==true){
+                if(route=="lan") {if(_transport is null)break;await _transport.SendAsync(envelope!,_lifetime.Token);}
+                else {if(_cloud is null||!await _cloud.SendWire(envelope!,_lifetime.Token))break;}
             }
-            _monitor?.IgnoreCurrentClipboard();
-            _store.Add(new ClipRecord(envelope.Kind, envelope.MimeType, plain,
-                DateTimeOffset.FromUnixTimeMilliseconds(envelope.CreatedAt)), queue: false);
-            RefreshHistory();
-            _receivedIds.Add(envelope.Id); if (_receivedIds.Count > 256) _receivedIds.Remove(_receivedIds.First());
-            return true;
+        }catch(OperationCanceledException){}catch{if(route=="lan")_transport?.Abort();Status.Text="安全连接已中断，待发送内容保留";}
+        finally{gate.Release();}
+    }
+    bool AcceptSecureClip(SecureClip item)
+    {
+        if(_paused||_store is null)return false;
+        if(Guid.TryParse(item.Id,out var id)&&_receivedIds.Contains(id))return true;
+        try{
+            if(!ClipLimits.Accepts(item.Kind,item.Payload.Length))return false;
+            if(_clipboardWriter is not null)_clipboardWriter(new(item.Kind,item.MimeType,item.Payload,DateTimeOffset.FromUnixTimeMilliseconds(item.CreatedAt)));
+            else if(!_previewMode){
+                if(item.Kind=="text")Clipboard.SetText(Encoding.UTF8.GetString(item.Payload));
+                else{using var stream=new MemoryStream(item.Payload);var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=stream;image.EndInit();image.Freeze();Clipboard.SetImage(image);}
+                _monitor?.IgnoreCurrentClipboard();
+            }
+            _store.Add(new ClipRecord(item.Kind,item.MimeType,item.Payload,DateTimeOffset.FromUnixTimeMilliseconds(item.CreatedAt)),false);
+            if(id!=Guid.Empty)_receivedIds.Add(id);while(_receivedIds.Count>1024)_receivedIds.Remove(_receivedIds.First());RefreshHistory();return true;
+        }catch{Status.Text="已校验的同步内容无法保存或写入剪贴板，发送端仍保留待发送项";return false;}
+    }
+    void OpenDeviceSecurity()
+    {
+        if(_settings is null||_peerTrust is null){MessageBox.Show(this,"请先完成局域网配对。","设备安全");return;}
+        var dialog=new Window{Owner=this,Title="ClipMesh · 设备安全",Width=560,Height=600,WindowStartupLocation=WindowStartupLocation.CenterOwner};DesktopUi.Configure(dialog);
+        var panel=DesktopUi.Stack();panel.Margin=new Thickness(24);
+        panel.Children.Add(DesktopUi.Text("本机身份校验码",20,true));DesktopUi.Gap(panel);
+        panel.Children.Add(DesktopUi.Text(PeerTrust.Fingerprint(_settings.SigningPublicKey),22,true));
+        panel.Children.Add(DesktopUi.Text("首次信任设备时，在另一台设备逐字核对此码。",13,muted:true));
+        foreach(var (id,pin) in _peerTrust.Pins){
+            DesktopUi.Gap(panel,20);panel.Children.Add(DesktopUi.Text(id,13,true));panel.Children.Add(DesktopUi.Text(PeerTrust.Fingerprint(pin.PublicKey)+(pin.Blocked?" · 已禁止":" · 已固定身份"),13));
+            if(!pin.Blocked)panel.Children.Add(DesktopUi.Button("禁止此设备并清除安全会话",()=>{_peerTrust.Block(id);_secureLan?.Reset();_secureCloud?.Reset();dialog.Close();}));
         }
-        catch { Status.Text = "收到无法读取或保存的同步项"; return false; }
+        panel.Children.Add(DesktopUi.Button("重新核对未允许的新设备",()=>{_askedPeers.Clear();_secureLan?.Reset();_secureLan?.Announce();dialog.Close();}));
+        panel.Children.Add(DesktopUi.Button("关闭",()=>dialog.Close()));dialog.Content=DesktopUi.Scroll(panel);dialog.ShowDialog();
     }
 
     public void SetPaused(bool paused)
@@ -291,6 +341,7 @@ public partial class MainWindow : Window
         _paused = paused;
         Status.Text = paused ? "已暂停" : _previewMode ? "本地记录预览" : "正在监听本机剪贴板";
         _pauseButton.Content = paused ? "恢复同步" : "暂停同步";
-        if (!paused) _ = FlushOutboxAsync();
+        if(paused){_secureLan?.Reset();_secureCloud?.Reset();}
+        else{_secureLan?.Announce();_secureCloud?.Announce();_ = FlushOutboxAsync();}
     }
 }

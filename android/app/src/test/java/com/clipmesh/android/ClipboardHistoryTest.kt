@@ -8,6 +8,8 @@ import java.io.File
 import java.io.IOException
 
 class ClipboardHistoryTest {
+    @org.junit.Before fun protectFixtures() { ProtectedFiles.install(temporary.root,StorageCipher(ByteArray(32){it.toByte()})) }
+
     @get:Rule val temporary = TemporaryFolder()
     private fun add(history: ClipboardHistory, id: String, time: Long, value: String = "完整文本 $id") =
         history.append(id, time, "text", "text/plain;charset=utf-8", "sent", value.toByteArray())

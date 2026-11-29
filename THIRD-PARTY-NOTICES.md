@@ -4,6 +4,7 @@ ClipMesh 原创部分适用根目录 LICENSE。第三方组件及运行时适用
 
 | 范围 | 组件 | 许可及原始来源 |
 | --- | --- | --- |
+| 协议 | Noise.NET（固定版本 ec4a88d）与 noise-java（固定版本 49377b6） | MIT；原文及改动说明见 licenses/Noise.NET-LICENSE、licenses/noise-java-LICENSE.txt 和 protocol/noise-implementation.md |
 | Windows | BouncyCastle.Cryptography 2.5.0 | Bouncy Castle License (MIT-style), https://www.bouncycastle.org/licence.html |
 | Android | AndroidX Core 1.13.1 | Apache-2.0, https://android.googlesource.com/platform/frameworks/support/ |
 | Android | OkHttp 4.12.0 | Apache-2.0, https://github.com/square/okhttp |

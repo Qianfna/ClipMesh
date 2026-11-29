@@ -7,7 +7,7 @@ namespace ClipMesh.Windows;
 
 public static class LegalNotice
 {
-    public const string PolicyVersion = "2026-11-29";
+    public const string PolicyVersion = "2026-11-29-security-v2";
     public const string Repository = "https://github.com/Qianfna/ClipMesh";
     const string ConsentFile = "privacy-consent.txt";
     public static System.Windows.Media.Imaging.BitmapFrame CreateIcon() {
@@ -80,8 +80,8 @@ public static class LegalNotice
         var content = DesktopUi.Stack(); content.Margin = new Thickness(28);
         content.Children.Add(DesktopUi.Text("剪贴板与隐私", 24, true)); DesktopUi.Gap(content, 16);
         content.Children.Add(DesktopUi.Text("启用后，ClipMesh 会记录可读取的文本与图片，保存在本机，并按你的连接和账号设置同步至已配对或已批准的设备。现有连接配置会继续生效。", 15)); DesktopUi.Gap(content);
-        content.Children.Add(DesktopUi.Text("本机历史载荷未加密，最多最近 100 条 / 32 MiB。剪贴板可能包含密码、验证码等敏感信息；Windows 端不能保证自动识别，请在复制前暂停同步。", 14)); DesktopUi.Gap(content);
-        content.Children.Add(DesktopUi.Text("局域网功能无需云端账号。可选云端服务处理账号与连接信息；传输加密不等于本机加密。你可在关于页阅读完整政策，或撤回同意并退出。", 14));
+        content.Children.Add(DesktopUi.Text("本机历史、队列和身份密钥采用本机加密保护，历史最多最近 100 条 / 32 MiB。剪贴板可能包含密码、验证码等敏感信息；Windows 端不能保证自动识别，请在复制前暂停同步。", 14)); DesktopUi.Gap(content);
+        content.Children.Add(DesktopUi.Text("局域网功能无需云端账号。可选云端服务处理账号与连接信息；本机加密不能抵御已控制当前系统账户或应用进程的恶意程序。你可在关于页阅读完整政策，或撤回同意并退出。", 14));
         content.Children.Add(DesktopUi.Button("阅读完整隐私政策", () => ShowPrivacy(dialog)));
         var decision = new CheckBox { Content = "我已阅读隐私政策，同意上述必要的数据处理", Margin = new Thickness(0,16,0,4) };
         content.Children.Add(decision);

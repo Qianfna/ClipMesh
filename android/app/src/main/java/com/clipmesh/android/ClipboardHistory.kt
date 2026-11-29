@@ -26,8 +26,8 @@ internal class ClipboardHistory(private val files: File, private val maxCount: I
         check(directory.mkdirs() || directory.isDirectory)
     }
     private fun load(): List<HistoryClip> {
-        if (!index.exists()) return emptyList()
-        val rows = JSONArray(index.readText())
+        if (!ProtectedFiles.exists(index)) return emptyList()
+        val rows = ProtectedFiles.array(index)
         return (0 until rows.length()).map { i -> rows.getJSONObject(i).let {
             HistoryClip(it.getString("id"), it.getLong("createdAt"), it.getString("kind"),
                 it.getString("mime"), it.getLong("bytes"), it.getString("direction"), it.getString("preview"))
@@ -38,9 +38,7 @@ internal class ClipboardHistory(private val files: File, private val maxCount: I
         items.forEach { rows.put(JSONObject().put("id", it.id).put("createdAt", it.createdAt)
             .put("kind", it.kind).put("mime", it.mime).put("bytes", it.bytes)
             .put("direction", it.direction).put("preview", it.preview)) }
-        val temporary = File(directory, "index.tmp")
-        temporary.writeText(rows.toString())
-        Files.move(temporary.toPath(), index.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        ProtectedFiles.writeText(index,rows.toString())
     }
     fun append(id: String, createdAt: Long, kind: String, mime: String, direction: String, data: ByteArray) = synchronized(lock) {
         ready()
@@ -52,8 +50,7 @@ internal class ClipboardHistory(private val files: File, private val maxCount: I
         val clip = HistoryClip(id, createdAt, kind, mime, data.size.toLong(), direction,
             if (kind == "text") String(data, 0, minOf(data.size, 768), Charsets.UTF_8).take(180) else "图片")
         val temporary = File(directory, key(id) + ".tmp")
-        temporary.writeBytes(data)
-        Files.move(temporary.toPath(), payload(clip).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        ProtectedFiles.write(payload(clip),data)
         val retained = (previous + clip).sortedBy { it.createdAt }.toMutableList()
         var size = retained.sumOf { it.bytes }
         while (retained.size > maxCount || size > maxBytes) size -= retained.removeAt(0).bytes
@@ -69,8 +66,8 @@ internal class ClipboardHistory(private val files: File, private val maxCount: I
         val current = load().firstOrNull { it.id == item.id } ?: throw IOException("History item expired")
         val file = payload(current)
         val limit = if (current.kind == "text") MobileLimits.TEXT_BYTES else MobileLimits.RECEIVED_IMAGE_BYTES
-        if (!file.isFile || file.length() != current.bytes || current.bytes > limit) throw IOException("History payload unavailable")
-        file.readBytes()
+        if (!file.isFile || current.bytes > limit) throw IOException("History payload unavailable")
+        ProtectedFiles.read(file).also {if(it.size.toLong()!=current.bytes)throw IOException("History payload size changed")}
     }
     fun clear() = synchronized(lock) {
         if (!directory.exists()) return@synchronized

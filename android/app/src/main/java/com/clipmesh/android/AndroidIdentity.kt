@@ -16,7 +16,7 @@ internal object AndroidIdentity {
     data class Identity(val privateKey: Ed25519PrivateKeyParameters, val publicKey: Ed25519PublicKeyParameters)
 
     fun deviceId(context: Context): String {
-        val prefs = context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE)
+        val prefs = SecurePrefs.get(context)
         val existing = prefs.getString("device_id", null)
         if (!existing.isNullOrBlank()) return existing
         val created = UUID.randomUUID().toString()
@@ -25,7 +25,7 @@ internal object AndroidIdentity {
     }
 
     fun keyPair(context: Context): Identity {
-        val prefs = context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE)
+        val prefs = SecurePrefs.get(context)
         val seed = prefs.getString("signing_seed_v2", null)
         val legacyPrivate = prefs.getString("signing_private", null)
         val privateKey = when {

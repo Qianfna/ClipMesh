@@ -62,18 +62,11 @@ internal class ClipQueue(private val directory: File,
         val target = payload(id)
         try {
             var total = 0L
-            temporary.outputStream().use { output ->
-                val buffer = ByteArray(16 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > limit) throw PayloadTooLarge()
-                    output.write(buffer, 0, count)
-                }
-            }
-            if (total == 0L) throw IOException("Empty clipboard item")
-            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            val output=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(16*1024)
+            while(true){val count=input.read(buffer);if(count<0)break;total+=count;if(total>limit)throw PayloadTooLarge();output.write(buffer,0,count)}
+            if(total==0L)throw IOException("Empty clipboard item")
+            val data=output.toByteArray();try{ProtectedFiles.write(target,data)}finally{data.fill(0)}
             val row = PendingClip(id, createdAt, kind, mime, total)
             val updated = trim(items + row)
             save(updated)
@@ -91,9 +84,9 @@ internal class ClipQueue(private val directory: File,
     @Synchronized fun read(item: PendingClip): ByteArray {
         requireReady()
         val file = payload(item.id)
-        if (file.length() != item.bytes || item.bytes > MobileLimits.outgoingLimit(item.kind))
+        if (item.bytes > MobileLimits.outgoingLimit(item.kind))
             throw IOException("Pending payload size changed")
-        return file.readBytes()
+        return ProtectedFiles.read(file).also {if(it.size.toLong()!=item.bytes)throw IOException("Pending payload size changed")}
     }
 
     @Synchronized fun remove(id: String) {
@@ -128,9 +121,9 @@ internal class ClipQueue(private val directory: File,
     }
 
     private fun load(): List<PendingClip> {
-        if (!index.exists()) return emptyList()
+        if (!ProtectedFiles.exists(index)) return emptyList()
         if (index.length() > 1024 * 1024) throw IOException("Queue index exceeds metadata budget")
-        val array = JSONArray(index.readText())
+        val array = ProtectedFiles.array(index)
         return (0 until array.length()).map { n ->
             val row = array.getJSONObject(n)
             PendingClip(row.getString("id"), row.getLong("createdAt"), row.getString("kind"),
@@ -138,16 +131,14 @@ internal class ClipQueue(private val directory: File,
         }.onEach {
             if (!validId(it.id) || it.bytes <= 0 || it.bytes > MobileLimits.outgoingLimit(it.kind))
                 throw IOException("Invalid queue metadata")
-        }.filter { payload(it.id).isFile && payload(it.id).length() == it.bytes }
+        }.onEach { if(!payload(it.id).isFile)throw IOException("待发送文件缺失，原索引保留") }
     }
 
     private fun save(rows: List<PendingClip>) {
         val array = JSONArray()
         rows.forEach { array.put(JSONObject().put("id", it.id).put("createdAt", it.createdAt)
             .put("kind", it.kind).put("mimeType", it.mimeType).put("bytes", it.bytes)) }
-        val temporary = File(directory, "index.json.tmp")
-        temporary.writeText(array.toString())
-        Files.move(temporary.toPath(), index.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        ProtectedFiles.writeText(index,array.toString())
     }
 
     private fun payload(id: String): File {

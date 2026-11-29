@@ -23,7 +23,7 @@ import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 class SettingsActivity : MobileActivity() {
-    private val prefs by lazy { getSharedPreferences("clipmesh", MODE_PRIVATE) }
+    private val prefs by lazy { SecurePrefs.get(this) }
     private lateinit var startup: Switch
     private lateinit var protection: Switch
     private lateinit var protectionStatus: TextView
@@ -48,6 +48,7 @@ class SettingsActivity : MobileActivity() {
         ui.heading(content, "设置", "管理连接、授权与后台运行")
         val account = ui.disclosure(content, "账号与设备", "登录与设备管理", "mesh")
         account.addView(button("管理账号与设备") { startActivity(Intent(this, CloudActivity::class.java)) })
+        account.addView(button("设备安全与身份校验") { startActivity(Intent(this, DeviceSecurityActivity::class.java)) })
         val startupGroup = ui.disclosure(content, "启动与后台", "开机启动 · 电池策略", "settings")
         startup = Switch(this).apply {
             id = R.id.start_on_boot; text = "开机自动启动"; textSize = 15f
@@ -106,7 +107,10 @@ class SettingsActivity : MobileActivity() {
         })
         val about = ui.disclosure(content, "关于 ClipMesh", "版本与本地记录", "mesh")
         ui.caption(about, "ClipMesh " + packageManager.getPackageInfo(packageName, 0).versionName)
-        ui.caption(about, "历史最多保留最近 100 条，容量上限 32 MB。")
+        ui.caption(about,"作者：Qianfna · qianfan_work@outlook.com")
+        about.addView(button("隐私政策"){LegalGate.show(this,"PRIVACY.md","ClipMesh 隐私政策")})
+        about.addView(button("个人非商业使用许可证"){LegalGate.show(this,"LICENSE","ClipMesh 使用许可")})
+        about.addView(button("撤回同意并停止同步"){LegalGate.withdraw(this)})
         showPage("settings", content)
         Shizuku.addRequestPermissionResultListener(permissionResult)
         refresh()

@@ -13,7 +13,7 @@ internal object ConnectionSettings {
             id.isNotBlank() && token.isNotBlank() && key?.size == 32
     }
     fun connect(context: Context): Boolean {
-        val prefs = context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE)
+        val prefs = SecurePrefs.get(context)
         if (!valid(prefs.getString("endpoint", "") ?: "", AndroidIdentity.deviceId(context),
                 prefs.getString("token", "") ?: "", prefs.getString(SyncService.EXTRA_ENCRYPTION_KEY, "") ?: "")) return false
         prefs.edit().putBoolean("sync_enabled", true).putBoolean("auto_connect", true).apply()
@@ -25,7 +25,7 @@ internal object ConnectionSettings {
         val pairing = PairingPayload.parse(uri) ?: return false
         val ownId = AndroidIdentity.deviceId(context)
         if (!valid(pairing.endpoint, ownId, pairing.token, pairing.encryptionKey)) return false
-        context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE).edit()
+        SecurePrefs.get(context).edit()
             .putString("endpoint", pairing.endpoint).putString("token", pairing.token)
             .putString(SyncService.EXTRA_ENCRYPTION_KEY, pairing.encryptionKey)
             .putString("peer_signing_public", pairing.signingPublicKey ?: "")

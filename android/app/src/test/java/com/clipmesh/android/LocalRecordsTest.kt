@@ -9,6 +9,8 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class LocalRecordsTest {
+    @org.junit.Before fun protectFixtures() { ProtectedFiles.install(temporary.root,StorageCipher(ByteArray(32){it.toByte()})) }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun clearDeletesRecordsAndPayloadsButPreservesPairingAndOtherFiles() {
@@ -28,7 +30,7 @@ class LocalRecordsTest {
         assertTrue(queue.pending().isEmpty())
         assertEquals(0, ClipQueue(File(files, "pending-v2")).pending().size)
         assertEquals(0, File(files, "pending-v2/payloads").listFiles()!!.size)
-        assertEquals(0, JSONArray(File(files, "received-index.json").readText()).length())
+        assertEquals(0, ProtectedFiles.array(File(files,"received-index.json")).length())
         assertFalse(File(files, "pending.jsonl").exists()); assertFalse(File(files, "pending-old.bin").exists())
         assertFalse(File(images, "clipmesh-test.png").exists())
         assertEquals("keep", File(images, "unrelated.keep").readText())
@@ -45,7 +47,7 @@ class LocalRecordsTest {
         queue.enqueue("new-record".byteInputStream(), "text", "text/plain")
         assertEquals(1, queue.pending().size)
         records.appendReceived(JSONObject().put("id", "new").put("createdAt", 2).put("kind", "image"), 1)
-        assertEquals(1, JSONArray(File(files, "received-index.json").readText()).length())
+        assertEquals(1, ProtectedFiles.array(File(files,"received-index.json")).length())
     }
 
     @Test fun interruptedClearBlocksOldQueueUntilRetried() {

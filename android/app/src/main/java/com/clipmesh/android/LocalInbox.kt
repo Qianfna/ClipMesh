@@ -10,19 +10,22 @@ import java.util.UUID
 internal object LocalInbox {
     private var sharedQueue: ClipQueue? = null
     private var sharedRoot: String? = null
+    @Synchronized fun release(){sharedQueue=null;sharedRoot=null}
     @Synchronized fun open(context: Context): ClipQueue {
+        DeviceSecurity.requireUnlocked(context)
         val root = context.filesDir.canonicalPath
         val clearMarker = File(context.filesDir, LocalRecords.CLEAR_MARKER)
         if (sharedRoot == root) sharedQueue?.let {
             if (clearMarker.exists()) LocalRecords(context.filesDir, context.cacheDir).clear(it)
             return it
         }
+        StorageMigration.run(context)
         val queue = ClipQueue(File(context.filesDir, "pending-v2"), clearMarker = clearMarker)
         if (clearMarker.exists()) LocalRecords(context.filesDir, context.cacheDir).clear(queue)
         val marker = File(context.filesDir, "pending-v2-imported")
         if (!marker.exists()) {
             val legacy = File(context.filesDir, "pending.jsonl")
-            if (legacy.exists()) legacy.useLines { lines -> lines.filter { it.isNotBlank() }.forEach { line ->
+            if (legacy.exists()) ProtectedFiles.text(legacy).lineSequence().let { lines -> lines.filter { it.isNotBlank() }.forEach { line ->
                 val row = JSONObject(line)
                 val kind = row.getString("kind")
                 val value = row.getString("payload")
@@ -33,7 +36,7 @@ internal object LocalInbox {
                     val file = File(value).canonicalFile
                     if (file.parentFile != context.filesDir.canonicalFile || !file.name.startsWith("pending-") || !file.name.endsWith(".bin"))
                         throw IOException("Invalid legacy payload location")
-                    if (file.exists()) file.inputStream().use { queue.enqueue(it, kind, "image/png", id, createdAt) }
+                    if (file.exists()) ProtectedFiles.read(file).inputStream().use { queue.enqueue(it, kind, "image/png", id, createdAt) }
                 }
             } }
             marker.writeText("Legacy sources retained for recovery.")
@@ -72,7 +75,7 @@ internal object LocalInbox {
     }
 
     fun notifyHistory(context: Context) {
-        context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE).edit()
+        SecurePrefs.get(context).edit()
             .putLong("history_revision", System.nanoTime()).apply()
     }
 
@@ -95,7 +98,7 @@ internal object LocalInbox {
             "image/jpeg" -> ".jpg"; "image/webp" -> ".webp"; "image/gif" -> ".gif"; "image/bmp" -> ".bmp"; else -> ".png"
         }
         val file = File.createTempFile("clipmesh-", extension, directory)
-        file.writeBytes(plain)
+        ProtectedFiles.write(file,plain)
         val files = directory.listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()
         var total = file.length()
         var count = 1

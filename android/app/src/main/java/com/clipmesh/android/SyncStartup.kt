@@ -15,13 +15,14 @@ internal object SyncStartup {
 
     private fun boot(context: Context): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
     fun markActive(context: Context) {
-        context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE).edit().putInt(ACTIVE_BOOT, boot(context)).apply()
+        SecurePrefs.get(context).edit().putInt(ACTIVE_BOOT, boot(context)).apply()
     }
     fun restore(context: Context, reason: RestoreReason) {
-        val prefs = context.getSharedPreferences("clipmesh", Context.MODE_PRIVATE)
+        if(!LegalGate.hasLocal(context))return
+        val prefs = SecurePrefs.get(context)
         val currentBoot = boot(context)
         if (!StartupPolicy.shouldRestore(reason, prefs.getBoolean("sync_enabled", false),
-                !prefs.getString("endpoint", "").isNullOrBlank(), prefs.getBoolean(START_ON_BOOT, false),
+                prefs.contains("endpoint"), prefs.getBoolean(START_ON_BOOT, false),
                 currentBoot >= 0 && prefs.getInt(ACTIVE_BOOT, -1) == currentBoot)) return
         if (SyncService.isRunning) return
         runCatching {
@@ -39,6 +40,7 @@ class ClipMeshApplication : Application() {
     } }
     override fun onCreate() {
         super.onCreate()
+        SecureStorage.initialize(this)
         Shizuku.addBinderReceivedListenerSticky(received)
     }
 }
