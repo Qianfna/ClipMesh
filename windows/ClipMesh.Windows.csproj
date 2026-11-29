@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>0.5.4</Version>
+    <ApplicationIcon>Assets/ClipMesh.ico</ApplicationIcon>
+    <Authors>Qianfna</Authors>
+    <Copyright>Copyright (c) 2026 Qianfna</Copyright>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/ClipMesh.ico" LogicalName="ClipMesh.Icon" />
+    <EmbeddedResource Include="../PRIVACY.md" Link="Legal/PRIVACY.md" LogicalName="ClipMesh.Privacy" />
+    <EmbeddedResource Include="../LICENSE" Link="Legal/LICENSE" LogicalName="ClipMesh.License" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.5.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="connection_state">连接状态：%1$s</string>
+    <string name="manual_sync">手动同步（发送当前剪贴板）</string>
+    <string name="clear_records">清空记录</string>
+    <string name="clear_records_confirm">清空</string>
+    <string name="clearing_records">正在清空…</string>
+    <string name="clear_records_confirmation">清空这部手机的全部历史、待发送内容和接收图片缓存？\n此操作无法撤销，缓存图片将无法继续访问。配对和连接设置会保留。\n其他设备的记录不会删除，已经发出的内容无法撤回；新内容仍会正常记录。</string>
+    <string name="records_cleared">已清空本机历史和待发送内容</string>
+    <string name="records_clear_failed">清空未全部完成，请重试；配对设置已保留</string>
+    <string name="pairing_help">电脑点“连接手机”。如果电脑显示 6 位配对码，就在下方输入并连接；如果电脑弹出连接请求，核对两端校验码后在电脑允许即可，无需输入。</string>
+    <string name="pairing_code_label">电脑上的 6 位配对码</string>
+    <string name="pairing_code_hint">在这里输入 6 位数字</string>
+    <string name="pairing_connect">输入配对码后连接</string>
+    <string name="pairing_found">已找到电脑。输入电脑上的 6 位配对码，或在电脑确认自动连接请求。</string>
+    <string name="pairing_wait_confirmation">电脑正在等待自动连接确认。请先在电脑允许；若要改用配对码，请在电脑取消该请求，再点“输入配对码后连接”。</string>
+    <string name="sync_status_with_state">%1$s%2$s</string>
+    <string name="sync_not_running">\n当前未运行同步服务。</string>
+    <string name="pair_selected_computer">已选择 %1$s，请输入电脑上的配对码</string>
+    <string name="pair_computer_address">http://%1$s:8788</string>
+    <string name="pair_failed">配对未完成，请检查配对码、同一 Wi-Fi 和电脑网络访问提示；配对码过期时在电脑重新开启配对</string>
+    <string name="auto_pair_confirm">请在电脑核对校验码 %1$s 并允许连接；这里无需输入或确认</string>
+</resources>

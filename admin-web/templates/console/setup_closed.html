@@ -1,0 +1,20 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>管理员恢复未开启 · ClipMesh</title>
+  <link rel="stylesheet" href="{% static 'console/panel.css' %}">
+  <style>body{margin:0;background:#f7f8fc}.setup{max-width:460px;margin:7vh auto;padding:24px}</style>
+</head>
+<body>
+  <main class="cm-panel setup"><section class="cm-card">
+    <h1>管理员恢复未开启</h1>
+    <p>此设置入口未开启、已过期或已使用，当前无法修改账户。</p>
+    <p>需要恢复时，请双击本机的“设置管理员密码”，临时开启10分钟。成功设置或到期后自动关闭。</p>
+    <p><a href="/manage/login/">返回管理员登录</a></p>
+  </section></main>
+</body>
+</html>

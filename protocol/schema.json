@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClipMesh envelope",
+  "type": "object",
+  "required": ["type", "id", "sourceDeviceId", "createdAt", "ciphertext", "signature"],
+  "properties": {
+    "type": {"const": "clip"},
+    "id": {"type": "string", "format": "uuid"},
+    "sourceDeviceId": {"type": "string", "format": "uuid"},
+    "createdAt": {"type": "integer", "minimum": 0},
+    "orderKey": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["text", "image"]},
+    "mimeType": {"type": "string"},
+    "ciphertext": {"type": "string", "contentEncoding": "base64"},
+    "nonce": {"type": "string", "contentEncoding": "base64", "minLength": 16},
+    "signature": {"type": "string", "contentEncoding": "base64", "minLength": 1}
+  },
+  "additionalProperties": false
+}

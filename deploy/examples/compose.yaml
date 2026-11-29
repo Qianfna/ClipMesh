@@ -1,0 +1,47 @@
+name: clipmesh-cloud
+services:
+  relay:
+    image: clipmesh-cloud:0.6.0
+    build: .
+    restart: unless-stopped
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 32
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    ulimits:
+      core: {soft: 0, hard: 0}
+    ports: ["127.0.0.1:8790:8790"]
+    volumes: ["./data:/data", "./admin-secrets/admin-signing.key:/run/admin-signing.key:ro"]
+    command: ["-listen", ":8790", "-state", "/data/cloud-accounts.json", "-behind-tls-proxy", "-admin-key-file", "/run/admin-signing.key"]
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+  admin:
+    image: clipmesh-admin:0.6.0
+    build: ./admin-web
+    restart: unless-stopped
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    ulimits:
+      core: {soft: 0, hard: 0}
+    ports: ["127.0.0.1:8791:8791"]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    volumes: ["./admin-data:/data", "./admin-secrets/admin-signing.key:/run/admin-signing.key:ro", "./admin-secrets/admin-secret.key:/run/admin-secret.key:ro", "./admin-secrets/admin-bootstrap.private:/run/admin-bootstrap.json:ro"]
+    environment:
+      ADMIN_HOST: admin.example.com
+      ADMIN_ORIGIN: https://admin.example.com
+      CLIPMESH_RELAY_URL: http://relay:8790
+    depends_on: [relay]
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}

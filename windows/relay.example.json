@@ -1,0 +1,8 @@
+{
+  "Endpoint": "wss://relay.example.com/v1/connect",
+  "DeviceId": "replace-with-device-id",
+  "Token": "login-token",
+  "EncryptionKey": "base64-32-byte-shared-key",
+  "SigningSeed": "base64-32-byte-ed25519-seed",
+  "SigningPublicKey": "base64url-32-byte-ed25519-public-key"
+}

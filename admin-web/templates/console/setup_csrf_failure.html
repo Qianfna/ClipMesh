@@ -1,0 +1,20 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>请重新打开设置页面 · ClipMesh</title>
+  <link rel="stylesheet" href="{% static 'console/panel.css' %}">
+  <style>body{margin:0;background:#f7f8fc}.setup{max-width:460px;margin:7vh auto;padding:24px}</style>
+</head>
+<body>
+  <main class="cm-panel setup"><section class="cm-card">
+    <h1>请重新打开设置页面</h1>
+    <p>页面验证已失效，本次提交未保存。请重新打开设置页，再输入用户名和新密码。</p>
+    <p><a class="cm-button" href="{% url 'administrator_setup' %}">重新打开设置页</a></p>
+    <p>如果设置入口已过期，请双击本机的“设置管理员密码”生成新入口。</p>
+  </section></main>
+</body>
+</html>

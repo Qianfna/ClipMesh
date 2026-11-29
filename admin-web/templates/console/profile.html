@@ -1,0 +1,2 @@
+{% extends "console/base.html" %}
+{% block panel %}<div class="cm-heading"><h1>管理员账户</h1><p>当前用户名：<strong>{{ request.user.username }}</strong></p></div><section class="cm-card" style="max-width:560px"><h2>修改用户名</h2><p>输入当前密码确认。修改后请使用新用户名登录，密码和管理员权限保持不变。</p><form method="post">{% csrf_token %}{{ form.as_p }}<button class="cm-button" type="submit">保存用户名</button></form></section><a class="cm-text-button" href="{% url 'admin:password_change' %}">修改密码 →</a>{% endblock %}

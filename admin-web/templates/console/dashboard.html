@@ -1,0 +1,7 @@
+{% extends "console/base.html" %}
+{% block panel %}
+<div class="cm-heading"><h1>同步服务概览</h1><p>管理用户访问与注册邀请。</p></div>
+<div class="cm-stats"><div class="cm-card"><span>用户账户</span><strong>{{ users }}</strong></div><div class="cm-card"><span>在线设备</span><strong>{{ online }}</strong></div><div class="cm-card"><span>有效邀请</span><strong>{{ invitations }}</strong></div><div class="cm-card"><span>停用账户</span><strong>{{ disabled }}</strong></div></div>
+<div class="cm-grid"><a class="cm-card cm-link" href="{% url 'admin:clipmesh_invites' %}"><h2>邀请码</h2><p>生成注册邀请，查看有效期或撤销邀请。</p><span>管理邀请码 →</span></a><a class="cm-card cm-link" href="{% url 'admin:clipmesh_accounts' %}"><h2>用户账户</h2><p>查看账户状态、设备并管理访问权限。</p><span>管理用户 →</span></a></div>
+<div class="cm-note">中转服务不保存用户传输内容，后台不提供内容查看功能。</div>
+{% endblock %}

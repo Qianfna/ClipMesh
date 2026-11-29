@@ -1,0 +1,2 @@
+{% extends "admin/change_list.html" %}
+{% block content %}<nav aria-label="返回管理导航" style="display:flex;gap:24px;margin:12px 0 24px;font-size:14px"><a href="{% url 'admin:index' %}">概览</a><a href="{% url 'admin:clipmesh_invites' %}">邀请码</a><a href="{% url 'admin:clipmesh_accounts' %}">用户账户</a><a href="{% url 'admin:clipmesh_profile' %}">管理员账户</a><a href="{% url 'admin:password_change' %}">修改密码</a><form method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">退出登录</button></form></nav>{{ block.super }}{% endblock %}

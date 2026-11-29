@@ -1,0 +1,22 @@
+<resources>
+    <item type="id" name="cloud_username" />
+    <item type="id" name="cloud_password" />
+    <item type="id" name="cloud_login" />
+    <item type="id" name="relay_endpoint" />
+    <item type="id" name="save_connection" />
+    <item type="id" name="connection_result" />
+    <item type="id" name="connection_status" />
+    <item type="id" name="open_settings" />
+    <item type="id" name="settings_back" />
+    <item type="id" name="start_on_boot" />
+    <item type="id" name="background_protection" />
+    <item type="id" name="system_background_settings" />
+    <item type="id" name="authorize_background" />
+    <item type="id" name="authorization_status" />
+    <item type="id" name="background_state" />
+    <item type="id" name="computer_address" />
+    <item type="id" name="manual_sync" />
+    <item type="id" name="clear_records" />
+    <item type="id" name="pairing_code" />
+    <item type="id" name="pairing_connect" />
+</resources>
