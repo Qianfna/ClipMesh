@@ -61,4 +61,4 @@ dotnet publish windows/ClipMesh.Windows.csproj -c Release --self-contained false
 
 ## 使用许可
 
-原创部分采用与 Pulse 相同授权范围的个人非商业使用许可证，见 [LICENSE](LICENSE)；这是源代码可查看的限制性授权，不称为OSI开源许可证。第三方组件继续适用各自许可，见 [第三方声明](THIRD-PARTY-NOTICES.md) 和 `licenses/`。
+原创部分采用个人非商业使用许可证，见 [LICENSE](LICENSE)；这是源代码可查看的限制性授权，不称为OSI开源许可证。第三方组件继续适用各自许可，见 [第三方声明](THIRD-PARTY-NOTICES.md) 和 `licenses/`。
