@@ -42,7 +42,8 @@ internal class PeerTrust(private val root: File) {
 
 internal class SecureSessions(root: File,private val own: String,group: ByteArray,private val signing: Ed25519PrivateKeyParameters,
     private val route: String,private val trust: PeerTrust,private val deliver: (SecureClip)->Boolean,
-    private val authorize: ((String,String)->Boolean)?=null,private val active: ()->Boolean={true}): AutoCloseable {
+    private val authorize: ((String,String)->Boolean)?=null,private val active: ()->Boolean={true},
+    private val receiptClock: ()->Long={System.currentTimeMillis()}): AutoCloseable {
     companion object {const val MIME="application/x-clipmesh-v2";const val CHUNK=24*1024}
     val publicKey: String=Base64.getEncoder().encodeToString(signing.generatePublicKey().encoded)
     private val wireKey=MessageDigest.getInstance("SHA-256").digest("clipmesh-wire-v2|".toByteArray()+group)
@@ -68,7 +69,9 @@ internal class SecureSessions(root: File,private val own: String,group: ByteArra
     }
     init {if(ProtectedFiles.exists(replayFile)){val rows=org.json.JSONArray(ProtectedFiles.text(replayFile));for(i in 0 until rows.length())received.add(rows.getString(i))}}
     @Synchronized fun hasReadyPeers()=sessions.values.any{it.ready&&trust.allow(it.peer,it.key)&&(authorize==null||authorize.invoke(it.peer,it.key))}
-    @Synchronized fun fixtureSnapshot(): JSONObject = JSONObject().put("queued",outbound.size).put("sessions",org.json.JSONArray(sessions.values.map {JSONObject().put("peer",it.peer).put("stage",it.stage).put("ready",it.ready).put("tx",it.tx).put("rx",it.rx)}))
+    @Synchronized fun receiptAgeMillis(): Long = sessions.values.filter{it.inFlight!=null}.maxOfOrNull{(receiptClock()-it.sentAt).coerceAtLeast(0)} ?: 0
+    @Synchronized fun waitingReceipt(): Boolean = sessions.values.any{it.inFlight!=null}
+    @Synchronized fun fixtureSnapshot(): JSONObject = JSONObject().put("queued",outbound.size).put("sessions",org.json.JSONArray(sessions.values.map {JSONObject().put("peer",it.peer).put("stage",it.stage).put("ready",it.ready).put("tx",it.tx).put("rx",it.rx).put("inFlight",it.inFlight!=null).put("inFlightAgeMs",if(it.inFlight==null)0 else System.currentTimeMillis()-it.sentAt)}))
     @Synchronized fun dequeue(): String?=if(outbound.isEmpty())null else outbound.removeFirst().let{if(it.second)dataPending--;it.first}
     @Synchronized fun reset(){sessions.values.forEach{it.close()};sessions.clear();outbound.clear();dataPending=0;targets.clear();delivered.clear();epochs.clear();instance=UUID.randomUUID().toString().replace("-","")}
     @Synchronized fun block(peer: String){trust.block(peer);drop(peer);outbound.clear();dataPending=0}
@@ -100,7 +103,9 @@ internal class SecureSessions(root: File,private val own: String,group: ByteArra
             val sid=x.getString("sid")
             when(x.getString("type")) {
                 "hello"->{if(!sid.matches(Regex("[a-f0-9]{32}"))||kotlin.math.abs(System.currentTimeMillis()-outer.getLong("createdAt"))>600_000)return false
-                    val at=outer.getLong("createdAt");epochs[peer]?.let{(old,time)->if(at<time||(at==time&&sid!=old))return false;if(sid!=old)drop(peer)}
+                    val at=outer.getLong("createdAt");val epoch=epochs[peer]
+                    if(epoch==null && sessions[peer]?.ready==true)drop(peer)
+                    epoch?.let{(old,time)->if(at<time||(at==time&&sid!=old))return false;if(sid!=old)drop(peer)}
                     epochs[peer]=sid to at
                     if(peer !in sessions){if(own<peer)start(peer,key)else emit(frame("hello",peer,instance,0,""))}}
                 "hs"->{if(to!=own||!sid.matches(Regex("[a-f0-9]{32}"))||kotlin.math.abs(System.currentTimeMillis()-outer.getLong("createdAt"))>600_000)return false
@@ -151,6 +156,13 @@ internal class SecureSessions(root: File,private val own: String,group: ByteArra
     }
     @Synchronized fun queue(item: PendingClip,payload: ByteArray): Boolean {
         if(closed||!active()||payload.size.toLong()!=item.bytes)return false;expire()
+        if(dataPending==0 && sessions.values.any{it.inFlight!=null && receiptClock()-it.sentAt>=30_000}) {
+            // A lost encrypted receipt also loses a receive ratchet step. Reusing
+            // that session cannot authenticate the next receipt. Start fresh;
+            // the persistent receive ledger acknowledges without reapplying.
+            reset();announce();onStatus?.invoke("接收方回执超时，正在重新握手并重试；原待发送内容保留")
+            return false
+        }
         targets.toMap().forEach { (id,expected)->
             expected.removeAll {peer->trust.all()[peer]?.let {it.blocked||(authorize!=null&&!authorize.invoke(peer,it.key))}?:false}
             if(expected.isEmpty()){targets.remove(id);delivered.remove(id)}
@@ -160,9 +172,10 @@ internal class SecureSessions(root: File,private val own: String,group: ByteArra
         val expected=targets.getOrPut(item.id){ready.map{it.peer}.toMutableSet()};val done=delivered.getOrPut(item.id){linkedSetOf()}
         if(dataPending>0)return true
         for(peer in expected.filter{it !in done}){val s=ready.firstOrNull{it.peer==peer}?:continue
-            if(s.inFlight==item.id&&System.currentTimeMillis()-s.sentAt<120_000)continue
+            if(s.inFlight==item.id&&receiptClock()-s.sentAt<30_000)continue
             if(s.inFlight!=null&&s.inFlight!=item.id)return false
-            s.inFlight=item.id;s.sentAt=System.currentTimeMillis();val chunks=(payload.size+CHUNK-1)/CHUNK
+            if(s.inFlight==item.id)onStatus?.invoke("接收方回执超时，正在重试；原待发送内容保留")
+            s.inFlight=item.id;s.sentAt=receiptClock();val chunks=(payload.size+CHUNK-1)/CHUNK
             for(index in 0 until chunks){if(!active()){reset();return false};val part=payload.copyOfRange(index*CHUNK,minOf(payload.size,(index+1)*CHUNK));try{sendInner(s,"chunk",item.id,item.kind,item.mimeType,item.createdAt,payload.size.toLong(),index,chunks,part)}finally{part.fill(0)}}
             break
         }

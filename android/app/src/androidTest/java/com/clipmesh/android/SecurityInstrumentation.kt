@@ -11,8 +11,14 @@ import java.util.Base64
 
 /** Runs only on a disposable, explicitly selected emulator. Never reads or writes its real system clipboard. */
 class SecurityInstrumentation : Instrumentation(){
-    override fun onCreate(arguments: Bundle?){super.onCreate(arguments);start()}
+    private var historyImages = false
+    private var experience = false
+    private var lifecycle: Bundle? = null
+    override fun onCreate(arguments: Bundle?){super.onCreate(arguments);historyImages=arguments?.getString("scenario")=="history-images";experience=arguments?.getString("scenario")=="experience";if(arguments?.getString("scenario")=="lifecycle-config")lifecycle=arguments;start()}
     override fun onStart(){
+        if(historyImages){HistoryImageChecks(this).run();return}
+        if(experience){ExperienceChecks(this).run();return}
+        lifecycle?.let{LifecycleChecks(this,it).run();return}
         val app=targetContext;val state=File(app.filesDir,"qa-state.json");val control=File(app.filesDir,"qa-control.json")
         val received=java.util.Collections.synchronizedList(mutableListOf<String>())
         try{

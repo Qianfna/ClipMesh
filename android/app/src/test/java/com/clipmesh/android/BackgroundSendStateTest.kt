@@ -5,7 +5,8 @@ import org.junit.Test
 
 class BackgroundSendStateTest {
     @Test fun noAuthorizationIsExplicitlyForegroundOnly() {
-        assertTrue(BackgroundSendState().summary().startsWith("仅前台自动发送"))
+        assertTrue(BackgroundSendState().summary().startsWith("普通模式"))
+        assertFalse(BackgroundSendState().enhancedReady())
     }
     @Test fun optionalShizukuFailureDoesNotHideWorkingComputerAuthorization() {
         val state = BackgroundSendState()
@@ -23,13 +24,14 @@ class BackgroundSendStateTest {
         state.shizuku(true, "Shizuku ready")
         state.adb(false, "reauthorize computer")
         val result = state.shizuku(false, "Shizuku stopped")
-        assertTrue(result.startsWith("仅前台自动发送"))
+        assertTrue(result.startsWith("普通模式"))
+        assertFalse(state.enhancedReady())
         assertTrue(result.contains("reauthorize computer"))
         assertFalse(result.contains("ready"))
     }
     @Test fun pendingBindIsDifferentFromRegisteredListener() {
         val state = BackgroundSendState()
-        assertTrue(state.shizuku(false, "binding").startsWith("仅前台自动发送"))
+        assertTrue(state.shizuku(false, "binding").startsWith("普通模式"))
         assertEquals("registered", state.shizuku(true, "registered"))
         assertTrue(state.shizuku(false, "timeout").contains("timeout"))
     }

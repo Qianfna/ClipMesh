@@ -1,5 +1,13 @@
-﻿param([string]$Adb = 'J:\Android studio-sdk\platform-tools\adb.exe', [string]$Serial)
+﻿param([string]$Adb, [string]$Serial)
 $ErrorActionPreference = 'Stop'
+
+if (!$Adb) {
+    $command = Get-Command adb.exe -ErrorAction SilentlyContinue
+    if ($command) { $Adb = $command.Source }
+    else { $Adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe' }
+}
+if (!(Test-Path -LiteralPath $Adb -PathType Leaf)) { throw '未找到 ADB。普通模式可使用系统分享或前台发送；已有调试环境的用户可通过 -Adb 指定 adb.exe，此工具是可选方案。' }
+
 $deviceLines = & $Adb devices
 $online = @($deviceLines | Where-Object { $_ -match '^\S+\s+device$' } | ForEach-Object { ($_ -split '\s+')[0] })
 if (!$Serial) {

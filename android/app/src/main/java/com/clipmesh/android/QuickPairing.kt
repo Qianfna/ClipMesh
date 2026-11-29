@@ -24,6 +24,21 @@ import javax.crypto.spec.SecretKeySpec
 internal data class QuickPairingData(val endpoint: String, val deviceId: String, val token: String,
     val encryptionKey: String, val signingPublicKey: String?)
 
+internal class PairingResponseException(val code: Int) : IOException("Pairing request rejected")
+internal object PairingFeedback {
+    fun failure(error: Exception): String = when(error) {
+        is java.net.SocketTimeoutException -> "配对等待超时。请在电脑查看批准窗口，再点“查找电脑”重试。"
+        is java.net.ConnectException, is java.net.NoRouteToHostException, is java.net.UnknownHostException ->
+            "无法连接电脑。两端接入同一局域网；访客 Wi-Fi、热点隔离或电脑防火墙可能阻断。可重新查找，或改用已配置的云端。"
+        is PairingResponseException -> when(error.code) {
+            429 -> "配对尝试过多。请稍后在电脑重新开启“连接手机”。"
+            403, 404, 409, 410 -> "配对码已失效、输入不一致或电脑未批准。请在电脑重新开启“连接手机”后重试。"
+            else -> "电脑未完成配对。请在电脑重新开启“连接手机”，核对代码后批准。"
+        }
+        else -> "配对校验未完成。请在电脑重新开启“连接手机”，核对代码后重试。"
+    } + " 原配对、账号和待发送内容均保留。"
+}
+
 internal object QuickPairing {
     fun pair(address: String, code: String): QuickPairingData {
         require(code.length == 6 && code.all { it in '0'..'9' }) { "请输入电脑显示的 6 位配对码" }
@@ -80,7 +95,7 @@ internal object QuickPairing {
         connection.setFixedLengthStreamingMode(bytes.size)
         try {
             connection.outputStream.use { it.write(bytes) }
-            if (connection.responseCode != 200) throw IOException("配对码错误或配对已过期，请在电脑重新开启配对")
+            if (connection.responseCode != 200) throw PairingResponseException(connection.responseCode)
             val response = connection.inputStream.use { input ->
                 val output = ByteArrayOutputStream(); val buffer = ByteArray(2048)
                 while (output.size() <= 16384) {

@@ -34,7 +34,7 @@ class CloudActivity : MobileActivity() {
         parent.addView(ui.text(value, size, if (size >= 20f) MobileUi.ink else MobileUi.muted, size >= 20f),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
     }
-    private fun field(hint: String, secret: Boolean = false): EditText = ui.field(hint, secret).also { panel.addView(it) }
+    private fun field(hint: String, secret: Boolean = false): EditText = ui.addField(panel, hint, secret)
     private fun button(value: String, parent: LinearLayout = panel, clicked: () -> Unit) {
         parent.addView(ui.button(value, false, clicked))
     }
@@ -42,7 +42,7 @@ class CloudActivity : MobileActivity() {
         panel.removeAllViews()
         if (api.token == null) {
             label(if (registering) "创建账号" else "登录", 24f)
-            val username = field("用户名").apply { setText(draftUsername.ifEmpty { SecurePrefs.get(this@CloudActivity).getString("cloud_username", "")!! }) }
+            val username = field("账号").apply { setText(draftUsername.ifEmpty { SecurePrefs.get(this@CloudActivity).getString("cloud_username", "")!! }) }
             val password = field(if (registering) "密码（至少12位）" else "密码", true)
             val invitation = if (registering) field("管理员提供的邀请码") else null
             button(if (registering) "注册" else "登录") {

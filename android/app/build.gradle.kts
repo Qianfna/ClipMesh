@@ -3,7 +3,7 @@ import java.io.File
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android { namespace = "com.clipmesh.android"; compileSdk = 35
     buildToolsVersion = "35.0.0"
-    defaultConfig { testInstrumentationRunner = "com.clipmesh.android.SecurityInstrumentation"; applicationId = "com.clipmesh.android"; minSdk = 31; targetSdk = 35; versionCode = 16; versionName = "0.6.0" }
+    defaultConfig { testInstrumentationRunner = "com.clipmesh.android.SecurityInstrumentation"; applicationId = "com.clipmesh.android"; minSdk = 31; targetSdk = 35; versionCode = 20; versionName = "0.6.4" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.all { it.systemProperty("clipmesh.projectRoot", rootProject.projectDir.parentFile.absolutePath); it.systemProperty("clipmesh.dotnet", System.getenv("CLIPMESH_DOTNET") ?: "dotnet") } }

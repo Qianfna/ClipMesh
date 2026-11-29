@@ -23,12 +23,19 @@ internal object SyncStartup {
         val currentBoot = boot(context)
         if (!StartupPolicy.shouldRestore(reason, prefs.getBoolean("sync_enabled", false),
                 prefs.contains("endpoint"), prefs.getBoolean(START_ON_BOOT, false),
-                currentBoot >= 0 && prefs.getInt(ACTIVE_BOOT, -1) == currentBoot)) return
+                currentBoot >= 0 && prefs.getInt(ACTIVE_BOOT, -1) == currentBoot,
+                BackgroundRecovery.enabled(context))) return
         if (SyncService.isRunning) return
+        if(BackgroundRecovery.wasUserStopped(context)) {
+            prefs.edit().putBoolean("recovery_start_blocked",true).putString("recovery_last_request","USER_STOP_RESPECTED").apply()
+            return
+        }
         runCatching {
             ContextCompat.startForegroundService(context, Intent(context, SyncService::class.java).setAction(SyncService.ACTION_RESTORE))
+            prefs.edit().putString("recovery_last_request",reason.name).putBoolean("recovery_start_blocked",false).apply()
         }.onFailure {
-            prefs.edit().putString("sync_status", "系统暂未允许自动启动，请打开 ClipMesh 一次；已有授权保留").apply()
+            prefs.edit().putString("sync_status", "系统暂未允许自动启动，请打开 ClipMesh 一次；配对和待发送内容保留")
+                .putBoolean("recovery_start_blocked",true).apply()
         }
     }
 }

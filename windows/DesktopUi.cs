@@ -67,15 +67,29 @@ internal static class DesktopUi
       """);
     static readonly ControlTemplate TextTemplate = InputTemplate(typeof(TextBox)), PasswordTemplate = InputTemplate(typeof(PasswordBox));
     public static void Field(Panel parent, string label, Control control) {
-        parent.Children.Add(Text(label, 13, true));
-        control.Margin = new Thickness(0, 8, 0, 18); control.Padding = new Thickness(14, 10, 14, 10);
-        control.FontSize = 15; control.Height = 46; control.MinHeight = 46; control.Background = Ground; control.Foreground = Ink;
-        // TextBoxBase/PasswordBox forward Padding to PART_ContentHost themselves.
-        // Applying it on the border too would reduce the 46-DIP glyph viewport to 4 DIP.
-        control.VerticalContentAlignment = VerticalAlignment.Center;
-        control.BorderBrush = Brush("#DCDDDA"); control.Template = control is PasswordBox ? PasswordTemplate : TextTemplate;
-        AutomationProperties.SetName(control, label); parent.Children.Add(control);
+        FloatingField field;
+        if (control.Parent is FloatingField existing) {
+            field = existing;
+            if (field.Parent is Panel oldParent) oldParent.Children.Remove(field);
+            field.SetLabel(label);
+        } else {
+            if (control.Parent is Panel oldParent) oldParent.Children.Remove(control);
+            field = new FloatingField(label, control, control is PasswordBox ? PasswordTemplate : TextTemplate);
+        }
+        parent.Children.Add(field);
     }
+    static readonly System.Windows.Media.Imaging.BitmapSource Brand = LoadBrand();
+    static System.Windows.Media.Imaging.BitmapSource LoadBrand() {
+        using var stream = typeof(DesktopUi).Assembly.GetManifestResourceStream("ClipMesh.Brand")
+            ?? throw new InvalidOperationException("Brand icon missing");
+        var image = new System.Windows.Media.Imaging.BitmapImage(); image.BeginInit();
+        image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; image.StreamSource = stream;
+        image.EndInit(); image.Freeze(); return image;
+    }
+    public static Image BrandImage(double size = 36) => new() {
+        Source = Brand, Width = size, Height = size, Stretch = Stretch.Uniform,
+        Margin = new Thickness(0, 0, 12, 0)
+    };
     public static void Fade(UIElement element) {
         if (SystemParameters.ClientAreaAnimation) element.BeginAnimation(UIElement.OpacityProperty,
             new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop });
@@ -87,9 +101,8 @@ internal static class DesktopUi
         group.Template = (ControlTemplate)XamlReader.Parse("""
           <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Expander">
             <StackPanel>
-              <ToggleButton x:Name="toggle" IsChecked="{Binding IsExpanded,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent">
-                <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="{TemplateBinding Background}" Padding="0,4"><DockPanel><TextBlock x:Name="arrow" DockPanel.Dock="Right" Text="›" FontSize="24" Foreground="#646662" Margin="16,0,0,0" VerticalAlignment="Center"/><ContentPresenter/></DockPanel></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="arrow" Property="Text" Value="⌄"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#E9EAE6"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
-                <ContentPresenter Content="{TemplateBinding Header}"/>
+              <ToggleButton x:Name="toggle" Content="{TemplateBinding Header}" IsChecked="{Binding IsExpanded,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent">
+                <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="{TemplateBinding Background}" Padding="0,4"><DockPanel><TextBlock x:Name="arrow" DockPanel.Dock="Right" Text="›" FontSize="24" Foreground="#646662" Margin="16,0,0,0" VerticalAlignment="Center"/><ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/></DockPanel></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="arrow" Property="Text" Value="⌄"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#E9EAE6"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
               </ToggleButton>
               <ContentPresenter x:Name="body" Content="{TemplateBinding Content}" Visibility="Collapsed"/>
             </StackPanel>
@@ -101,5 +114,41 @@ internal static class DesktopUi
     public static void Configure(Window window) {
         window.Background = Ground; window.Foreground = Ink; window.FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
         window.FontSize = 14; window.UseLayoutRounding = true; window.SnapsToDevicePixels = true;
+    }
+}
+
+/// A real label stays visible above filled or focused input; it is never entered text or a watermark.
+internal sealed class FloatingField : Grid
+{
+    readonly Control _input;
+    readonly TextBlock _label;
+    public FloatingField(string title, Control input, ControlTemplate template) {
+        _input = input; MinHeight = 68; Margin = new Thickness(0, 6, 0, 12);
+        input.Margin = new Thickness(0); input.Padding = new Thickness(16, 26, 16, 8);
+        input.FontSize = 15; input.Height = 68; input.MinHeight = 68;
+        input.Background = DesktopUi.Ground; input.Foreground = DesktopUi.Ink;
+        input.VerticalContentAlignment = VerticalAlignment.Center;
+        input.BorderBrush = DesktopUi.Brush("#DCDDDA"); input.Template = template;
+        Children.Add(input);
+        _label = DesktopUi.Text(title, 15, muted: true);
+        _label.IsHitTestVisible = false; _label.VerticalAlignment = VerticalAlignment.Top;
+        _label.TextWrapping = TextWrapping.NoWrap; _label.TextTrimming = TextTrimming.CharacterEllipsis;
+        Children.Add(_label); SetLabel(title);
+        input.IsKeyboardFocusWithinChanged += (_, _) => UpdateLabel();
+        if (input is TextBox text) text.TextChanged += (_, _) => UpdateLabel();
+        if (input is PasswordBox password) password.PasswordChanged += (_, _) => UpdateLabel();
+        Loaded += (_, _) => UpdateLabel(); UpdateLabel();
+    }
+    public void SetLabel(string title) {
+        _label.Text = title; AutomationProperties.SetName(_input, title);
+        AutomationProperties.SetLabeledBy(_input, _label);
+    }
+    void UpdateLabel() {
+        var filled = _input is TextBox text ? text.Text.Length != 0 : _input is PasswordBox password && password.Password.Length != 0;
+        var floating = _input.IsKeyboardFocusWithin || filled;
+        _label.FontSize = floating ? 12 : 15;
+        _label.Margin = new Thickness(16, floating ? 8 : 23, 16, 0);
+        _label.Foreground = _input.IsKeyboardFocusWithin ? DesktopUi.Ink : DesktopUi.Muted;
+        AutomationProperties.SetItemStatus(this, floating ? "标签已上浮" : "标签在框内");
     }
 }

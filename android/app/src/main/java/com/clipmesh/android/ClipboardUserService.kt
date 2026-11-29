@@ -13,6 +13,7 @@ import java.lang.reflect.Proxy
 
 /** Exists only inside the explicitly authorized Shizuku user-service process. */
 class ClipboardUserService(private val context: Context) : IClipboardBridge.Stub() {
+    private var shellChild: java.lang.Process? = null
     private var ownerUid = -1
     private var userId = 0
     private var callback: IClipboardCallback? = null
@@ -56,6 +57,26 @@ class ClipboardUserService(private val context: Context) : IClipboardBridge.Stub
         }
     }
 
+    override fun startShell(value: IClipboardCallback, requestedUserId: Int, port: Int, secret: String) {
+        val uid = Binder.getCallingUid()
+        require(requestedUserId == uid / 100000 && (ownerUid == -1 || ownerUid == uid))
+        require(port in 49152..65535); AdbBridgeAuth.secret(secret).fill(0)
+        require(context.packageManager.getPackagesForUid(uid)?.contains("com.clipmesh.android") == true)
+        ownerUid = uid; userId = requestedUserId
+        privileged {
+            check(android.os.Process.myUid() == 0)
+            stopInternal(); callback = value; value.asBinder().linkToDeath(death, 0)
+            val apk = context.packageManager.getApplicationInfo("com.clipmesh.android", 0).sourceDir
+            require(apk.matches(Regex("/data/app/[A-Za-z0-9_./=+~\\-]+/base\\.apk")))
+            val shellUid = Math.addExact(Math.multiplyExact(requestedUserId, 100000), 2000)
+            val command = "CLASSPATH=" + apk + " app_process /system/bin --nice-name=clipmesh-shizuku-shell com.clipmesh.android.ShellClipboardMain " + requestedUserId + " " + port
+            val process = ProcessBuilder("su", shellUid.toString(), "-c", command).redirectErrorStream(true).start()
+            shellChild = process
+            process.outputStream.bufferedWriter(Charsets.US_ASCII).use { it.write(secret); it.newLine(); it.flush() }
+            Thread({ runCatching { process.inputStream.use { input -> val buffer = ByteArray(1024); while (input.read(buffer) >= 0) {} } } }, "ClipMesh-ShellOutput").apply { isDaemon = true; start() }
+        }
+    }
+
     override fun getClip(): ClipData? {
         requireOwner()
         return privileged { (call("getPrimaryClip") as? ClipData)?.also { lastImage = if (it.itemCount > 0) it.getItemAt(0).uri else null } }
@@ -84,6 +105,7 @@ class ClipboardUserService(private val context: Context) : IClipboardBridge.Stub
     }
     override fun stop() { requireOwner(); privileged { stopInternal() } }
     private fun stopInternal() {
+        shellChild?.let { runCatching { it.destroy() } }; shellChild = null
         if (clipboard != null && listener != null) runCatching { call("removePrimaryClipChangedListener") }
         callback?.asBinder()?.unlinkToDeath(death, 0)
         callback = null; listener = null; clipboard = null; lastImage = null

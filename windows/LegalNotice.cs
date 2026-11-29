@@ -51,16 +51,13 @@ public static class LegalNotice
     }
     public static bool EnsureCloudConsent(Window owner, string root, string endpoint) {
         if (HasCloudConsent(root, endpoint)) return true;
-        var dialog = new Window { Owner = owner, Icon = owner.Icon, Title = "可选云端 · 美国数据处理告知",
-            Width = 620, Height = 570, MinWidth = 460, MinHeight = 460, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Window { Owner = owner, Icon = owner.Icon, Title = "使用云端服务前",
+            Width = 620, Height = 440, MinWidth = 460, MinHeight = 400, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         DesktopUi.Configure(dialog); var panel = DesktopUi.Stack(); panel.Margin = new Thickness(28);
-        panel.Children.Add(DesktopUi.Text("美国云端与数据出境", 23, true)); DesktopUi.Gap(panel, 16);
-        panel.Children.Add(DesktopUi.Text("接收方：Qianfna 维护的 ClipMesh 云端服务；托管方：Instabox；处理地点：美国。", 15)); DesktopUi.Gap(panel);
-        panel.Children.Add(DesktopUi.Text("为了注册、登录、管理设备及在线转发，账号验证信息、设备与连接信息、来源 IP、消息元数据及同步密文会发送至美国。账号密码由服务器验证，剪贴板正文加密不涵盖账号或元数据。", 14)); DesktopUi.Gap(panel);
-        panel.Children.Add(DesktopUi.Text("权利及隐私联系：qianfan_work@outlook.com。可申请查阅、更正、删除及注销；退出登录不等于注销账号。关于页可撤回同意并退出。拒绝云端不影响本机记录及局域网。", 14));
-        panel.Children.Add(DesktopUi.Text("服务地址：" + endpoint, 12, muted: true));
+        panel.Children.Add(DesktopUi.Text("可选云端服务", 23, true)); DesktopUi.Gap(panel, 16);
+        panel.Children.Add(DesktopUi.Text("云端用于账号登录、设备管理与同步转发。处理方式、服务提供方、服务器位置及跨境传输说明，请阅读隐私政策。拒绝后仍可使用本机历史与局域网。", 14));
         panel.Children.Add(DesktopUi.Button("阅读完整隐私政策", () => ShowPrivacy(dialog)));
-        var choice = new CheckBox { Content = "我单独同意上述美国云端处理与数据出境", Margin = new Thickness(0,16,0,4) }; panel.Children.Add(choice);
+        var choice = new CheckBox { Content = "我已阅读隐私政策，单独同意云端处理与跨境传输", Margin = new Thickness(0,16,0,4) }; panel.Children.Add(choice);
         bool accepted = false; var agree = DesktopUi.Button("同意并使用云端", () => { accepted = true; dialog.Close(); }); agree.IsEnabled = false;
         choice.Checked += (_,_) => agree.IsEnabled = true; choice.Unchecked += (_,_) => agree.IsEnabled = false;
         panel.Children.Add(agree); panel.Children.Add(DesktopUi.Button("暂不使用云端", () => dialog.Close()));

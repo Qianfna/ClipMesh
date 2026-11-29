@@ -1,0 +1,134 @@
+{
+  "version": "0.6.4",
+  "date": "2026-11-29",
+  "author": "Qianfan",
+  "repository": "Qianfna/ClipMesh",
+  "android": {
+    "versionCode": 20,
+    "apk_sha256": "dd8480af77cb45c8e0bf01d5cfa502652004501a12ec42d193edf2868818ede1",
+    "signer_sha256": "a0a099620daab81dd6d62e13c1907433627758f830c23a29505abf2e96b0f5b1",
+    "same_signer_as_063": true,
+    "jvm": {
+      "tests": 76,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 2,
+      "passed": 74
+    },
+    "lint": {
+      "errors": 0,
+      "warnings": 42
+    },
+    "lifecycle_checks": {
+      "installed_app-debug.apk": true,
+      "installed_app-debug-androidTest.apk": true,
+      "reset_only_owned_synthetic_avd_app": true,
+      "new_install_all_recovery_choices_default_off": true,
+      "native_user_switches_persist_requested_choices": true,
+      "actual_task_exclusion_matches_user_choice": true,
+      "initial_synthetic_delivery_and_identity_preserved": true,
+      "enabled_recovery_restarts_after_abrupt_process_death": true,
+      "actual_avd_boot_restores_with_original_profile": true,
+      "pending_item_survives_boot_and_receives_authenticated_receipt": true,
+      "swiping_task_with_recovery_enabled_keeps_service": true,
+      "disabled_recovery_does_not_restart_killed_service": true,
+      "swiping_task_with_recovery_disabled_stops_sync": true,
+      "android_task_manager_stop_is_not_resurrected": true,
+      "task_manager_user_stop_is_respected_after_boot": true,
+      "manual_launch_resumes_after_user_stop": true,
+      "in_app_stop_cancels_all_automatic_restore_intent": true,
+      "force_stop_is_not_bypassed": true,
+      "force_stop_remains_stopped_after_reboot": true,
+      "hidden_background_service_survives_bounded_observation": true,
+      "foreground_service_survives_20_second_screen_off_window": true,
+      "unlock_reestablishes_security_with_original_identity": true
+    },
+    "observations": {
+      "abrupt_process_death_restart_seconds": 2.63,
+      "background_observation_seconds": 183.2,
+      "background_samples": 54,
+      "locked_samples": 0,
+      "secure_ready_samples": 54,
+      "screen_off_seconds": 20.36,
+      "background_app_op": "allow (explicit per-app user-choice simulation)"
+    },
+    "release_ui_checks": {
+      "installed_exact_release_apk": true,
+      "reset_only_owned_avd_release_fixture": true,
+      "existing_home_disclosures_preserved": true,
+      "default_off_start_on_boot": true,
+      "default_off_recover_after_kill": true,
+      "default_off_hide_recents": true,
+      "default_task_is_visible": true,
+      "hide_choice_sets_actual_android_task_flag": true,
+      "disabling_hide_restores_actual_android_task_flag": true,
+      "independent_toggle_start_on_boot": true,
+      "independent_toggle_recover_after_kill": true,
+      "persists_after_process_restart_start_on_boot": true,
+      "persists_after_process_restart_recover_after_kill": true,
+      "persists_after_process_restart_hide_recents": true,
+      "return_from_system_settings_exposes_real_background_restriction": true
+    },
+    "limits": [
+      "Lifecycle behavior verified only on the project-owned SDK 37 AVD, not an ordinary OEM physical phone.",
+      "Abrupt app death uses run-as kill -9 on the synthetic debug app; no actual memory-pressure killer was induced.",
+      "Background observation is measured in seconds and is not hours-long or vendor endurance validation.",
+      "Force-stop intentionally remains stopped until explicit user interaction; no permanent-survival guarantee.",
+      "Enhanced Shizuku capture across real phone reboot or permission revocation is not validated by these results.",
+      "Two optional JVM pairing tests remain skipped without external URLs; this run focuses on lifecycle changes."
+    ],
+    "restricted_background_negative_case": {
+      "observed_app_op": "RUN_ANY_IN_BACKGROUND: default (explicit retained test-device app-op)",
+      "observed_system_events": [
+        "am_foreground_service_stop STOP_FOREGROUND",
+        "Stopping service due to app idle"
+      ],
+      "observed_drop_durations_ms": [
+        5715,
+        2613
+      ],
+      "service_stopped_after_about_seconds": 63,
+      "passed_background_observation": false
+    },
+    "scope": "SDK 37 synthetic AVD only; no physical-device identity or credentials included"
+  },
+  "windows": {
+    "version": "0.6.4",
+    "architecture": "x64",
+    "self_contained": true,
+    "included_dotnet": "8.0.32",
+    "setup_sha256": "e234c83016e5908f4b4dfa37c218898a77c8a656ab8c2cd2dc93b2b39238e297",
+    "setup_bytes": 53432260,
+    "payload_files": 477,
+    "installer_checks": {
+      "rejects_synthetic_existing_data_directory": true,
+      "rejected_install_leaves_profile_unchanged": true,
+      "previous_063_installs_in_owned_directory": true,
+      "previous_version_registered_for_current_user": true,
+      "upgrades_063_to_064": true,
+      "upgrade_updates_uninstall_registration": true,
+      "all_installed_program_files_match_reviewed_payload": true,
+      "upgrade_preserves_profile_and_unrelated_file": true,
+      "desktop_shortcut_is_opt_in": true,
+      "start_menu_and_uninstall_entry_exist": true,
+      "installed_self_contained_app_reaches_native_privacy_gate": true,
+      "uses_bundled_runtime_without_shared_dotnet": true,
+      "upgrade_refuses_running_installed_image_without_killing_it": true,
+      "uninstall_preserves_running_application": true,
+      "privacy_decline_exits_without_clipboard_or_account_access": true,
+      "uninstall_removes_only_owned_registration_and_shortcuts": true,
+      "uninstall_preserves_profile_and_unknown_file": true,
+      "uninstall_removes_program_payload_without_recursive_deletion": true,
+      "installer_does_not_change_user_autostart": true
+    },
+    "setup_ui_checks": {
+      "welcome_chinese_navigation": true,
+      "license_chinese_text": true,
+      "license_attribution": true,
+      "no_installation_performed": true
+    },
+    "scope": "Real install/upgrade/uninstall under owned project directories; only previously absent current-user app registration created and removed",
+    "code_signed": false
+  },
+  "privacy": "Public summary omits real device serials, account data, clipboard payloads, tokens, keys and local paths."
+}

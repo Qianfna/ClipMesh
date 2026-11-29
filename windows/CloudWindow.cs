@@ -67,10 +67,10 @@ internal sealed class AccountPanel : StackPanel
         Children.Clear(); var cloud = _getCloud(); _lastUser = cloud?.Session?.Username;
         if (cloud?.Session is null)
         {
-            Label(_registering ? "创建账号" : "登录 ClipMesh", 22);
+            if (!_compact || _registering) Label(_registering ? "创建账号" : "登录 ClipMesh", 22);
             if (!_compact || _registering) Label(_registering ? "使用管理员提供的邀请码" : "登录后，连接你的设备");
             DesktopUi.Gap(this, 6);
-            DesktopUi.Field(this, "用户名", _username); DesktopUi.Field(this, _registering ? "密码 · 至少 12 位" : "密码", _password);
+            DesktopUi.Field(this, "账号", _username); DesktopUi.Field(this, _registering ? "密码 · 至少 12 位" : "密码", _password);
             if (_registering) DesktopUi.Field(this, "邀请码", _invite);
             Button(_registering ? "创建账号" : "登录", async () => {
                 var name = _username.Text.Trim(); var secret = _password.Password;
@@ -89,7 +89,7 @@ internal sealed class AccountPanel : StackPanel
                 }
             }, primary: true);
             Button(_registering ? "已有账号，返回登录" : "使用邀请码注册", () => { _registering = !_registering; _password.Clear(); _status.Text = ""; Draw(); return Task.CompletedTask; });
-            Children.Add(DesktopUi.Button("隐私政策 · 云端位于美国", () => LegalNotice.ShowPrivacy(_owner)));
+            Children.Add(DesktopUi.Button("隐私政策", () => LegalNotice.ShowPrivacy(_owner)));
             _status.Margin = new Thickness(0, 12, 0, 0); Children.Add(_status); return;
         }
         if (_compact) {
@@ -138,7 +138,7 @@ internal sealed class AccountPanel : StackPanel
     }
     string? PasswordPrompt()
     {
-        var dialog = new Window { Owner = _owner, Title = "验证密码", Width = 400, Height = 260, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Window { Owner = _owner, Title = "验证密码", Width = 400, Height = 290, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         DesktopUi.Configure(dialog); var panel = DesktopUi.Stack(); panel.Margin = new Thickness(24); dialog.Content = panel;
         var input = new PasswordBox(); DesktopUi.Field(panel, "账号密码", input);
         var confirm = DesktopUi.Button("确认退出", () => { if (input.Password.Length != 0) dialog.DialogResult = true; }, true); confirm.IsDefault = true; panel.Children.Add(confirm);

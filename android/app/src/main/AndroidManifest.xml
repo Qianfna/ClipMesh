@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -8,7 +9,7 @@
     <queries><package android:name="moe.shizuku.privileged.api" /></queries>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <application android:name=".ClipMeshApplication" android:theme="@style/Theme.ClipMesh" android:label="ClipMesh" android:icon="@drawable/ic_clipmesh"
+    <application android:name=".ClipMeshApplication" android:theme="@style/Theme.ClipMesh" android:label="ClipMesh" android:icon="@drawable/clipmesh_brand" android:roundIcon="@drawable/clipmesh_brand"
         android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
@@ -24,7 +25,7 @@
              loopback credentials. The ordinary exported launcher never accepts them. -->
         <activity-alias android:name=".AdbPrepareActivity" android:targetActivity=".MainActivity"
             android:exported="true" android:permission="android.permission.DUMP" />
-        <service android:name=".SyncService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name=".SyncService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
         <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku"
             android:multiprocess="false" android:enabled="true" android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />

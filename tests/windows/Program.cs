@@ -2,6 +2,12 @@ using System.Text;
 using System.Text.Json;
 using ClipMesh.Windows;
 
+if(args.Length==2 && args[0]=="--experience-pairing") {
+    var payload=JsonSerializer.Deserialize<PairingPayload>(File.ReadAllText(args[1]),PairingWire.Json)!;
+    await using var host=new PairingHost(payload,0,System.Net.IPAddress.Loopback,"246810",_=>Task.FromResult(true));
+    Console.WriteLine(host.Port);Console.Out.Flush();await Console.In.ReadLineAsync();return;
+}
+
 if (args.Length == 3 && args[0] == "--cloud-live") { await CloudChecks.Live(args[1], args[2]); return; }
 
 if (args.Contains("--pairing-server")) { await PairingChecks.Bridge(); return; }

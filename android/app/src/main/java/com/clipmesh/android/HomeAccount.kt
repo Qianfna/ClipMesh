@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.EditText
 import java.util.concurrent.Executors
 
 /** Home login uses the existing account protocol and never keeps passwords in view state. */
@@ -14,7 +15,8 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
     private val prefs = SecurePrefs.get(host)
     private val api = CloudApi(host)
     private val worker = Executors.newSingleThreadExecutor()
-    private val card = ui.card(parent)
+    private var passwordInput: EditText? = null
+    private val card = ui.disclosure(parent, "账号登录", "登录后连接你的设备", "mesh", onCollapse = { clearPassword() })
     private var registering = false
     private var username = prefs.getString("cloud_username", "") ?: ""
     private var loggedIn = api.token != null
@@ -24,11 +26,6 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
     init { draw() }
     fun refresh() { if (!closed && loggedIn != (api.token != null)) draw() }
     private fun draw() {
-        if(!LegalGate.hasCloud(host)){
-            card.removeAllViews();card.addView(ui.text("可选云端",22f,MobileUi.ink,true));ui.caption(card,"美国 Instabox 服务器；本机历史与局域网无需登录。")
-            card.addView(ui.button("阅读并选择云端服务"){LegalGate.requestCloud(host){if(!closed&&!host.isDestroyed)draw()}})
-            status=ui.caption(card,"云端尚未启用");return
-        }
         loggedIn = api.token != null
         card.removeAllViews()
         if (loggedIn) {
@@ -36,10 +33,12 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
             ui.caption(card, "已登录 · 云端账号")
             card.addView(ui.button("管理账号与设备") { host.startActivity(Intent(host, CloudActivity::class.java)) })
         } else {
-            card.addView(ui.text(if (registering) "创建账号" else "登录 ClipMesh", 23f, MobileUi.ink, true))
-            ui.caption(card, if (registering) "使用管理员提供的邀请码" else "登录后，连接你的设备")
-            val name = ui.addField(card, "用户名", viewId = R.id.cloud_username).apply { setText(username); id = R.id.cloud_username }
-            val password = ui.addField(card, if (registering) "密码 · 至少 12 位" else "密码", true, R.id.cloud_password).apply { id = R.id.cloud_password }
+            if (registering) {
+                card.addView(ui.text("创建账号", 23f, MobileUi.ink, true))
+                ui.caption(card, "使用管理员提供的邀请码")
+            }
+            val name = ui.addField(card, "账号", viewId = R.id.cloud_username).apply { setText(username); id = R.id.cloud_username }
+            val password = ui.addField(card, if (registering) "密码 · 至少 12 位" else "密码", true, R.id.cloud_password).apply { id = R.id.cloud_password; passwordInput = this }
             val invitation = if (registering) ui.addField(card, "邀请码") else null
             val submit = ui.button(if (registering) "创建账号" else "登录", true) {
                 if (busy) return@button
@@ -51,8 +50,16 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
                     registering && secret.length < 12 -> { status.text = "密码至少需要 12 位"; return@button }
                     registering && code.isBlank() -> { status.text = "请输入邀请码"; return@button }
                     !registering && prefs.getString("encryption_key", "").isNullOrBlank() -> {
-                        status.text = "请先通过下方局域网入口配对电脑，再登录"; return@button
+                        status.text = "请先通过上方局域网入口配对电脑，再登录"; return@button
                     }
+                }
+                if (!LegalGate.hasCloud(host)) {
+                    LegalGate.requestCloud(host) { accepted ->
+                        if (closed || host.isDestroyed) return@requestCloud
+                        if (accepted) card.findViewById<Button>(R.id.cloud_login)?.performClick()
+                        else { password.text.clear(); status.text = "云端未启用，仍可使用局域网" }
+                    }
+                    return@button
                 }
                 password.text.clear(); busy = true
                 card.findViewById<Button>(R.id.cloud_login).apply { isEnabled = false; text = "请稍候…" }
@@ -84,5 +91,6 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
         }
         status = ui.caption(card, "").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
     }
-    fun close() { closed = true; worker.shutdown(); api.close() }
+    fun clearPassword() { passwordInput?.text?.clear() }
+    fun close() { clearPassword(); closed = true; worker.shutdown(); api.close() }
 }

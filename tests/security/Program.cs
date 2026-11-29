@@ -80,6 +80,15 @@ try{
     }
     var longSession=value with{Id=Guid.NewGuid()};alice.Queue(longSession,secret);Pump();
     Check(copies.Count==4&&copies[^1].SequenceEqual(secret),"message-key ratchet keeps established transfers valid without a disruptive idle timer");
+    var lostReceipt=value with{Id=Guid.NewGuid()};alice.Queue(lostReceipt,secret);
+    while(alice.TryDequeue(out var packet))CheckReceive(bob,packet!);
+    while(bob.TryDequeue(out _)){} // Discard the first encrypted receipt on a synthetic link.
+    var sessionMap=(System.Collections.IDictionary)typeof(SecureSessions).GetField("_sessions",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(alice)!;
+    foreach(var entry in sessionMap.Values)entry!.GetType().GetField("SentAt")!.SetValue(entry,DateTimeOffset.UtcNow.AddSeconds(-31));
+    Check(!alice.Queue(lostReceipt,secret),"lost receipt starts a fresh session after timeout");Pump();
+    Check(alice.HasReadyPeers,"lost receipt recovery completes a fresh handshake");
+    var deliveredBeforeRetry=delivered;Check(alice.Queue(lostReceipt,secret),"retained item can queue after fresh handshake");Pump();
+    Check(copies.Count==5&&delivered==deliveredBeforeRetry+1,"lost receipt recovery acknowledges retained item without duplicate application delivery");
     alice.Queue(value with{Id=Guid.NewGuid()},secret);alice.TryDequeue(out var tampered);var changed=tampered! with{MimeType="text/plain"};Check(!bob.Receive(changed),"modified envelope metadata is rejected");
     alice.Reset();bob.Reset();alice.Announce();bob.Announce();Pump();
     tb.Block("alice");alice.Queue(value with{Id=Guid.NewGuid()},secret);alice.TryDequeue(out var denied);Check(denied is not null&&!bob.Receive(denied),"blocked device cannot reuse a live or new secure session");

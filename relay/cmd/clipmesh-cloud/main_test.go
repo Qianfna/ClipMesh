@@ -339,3 +339,47 @@ func TestInvitationCreationIsAdministratorOnly(t *testing.T) {
 		t.Fatal("ordinary application access minted an invitation")
 	}
 }
+
+// A retired/offline approved device must not block Noise handshakes between online devices.
+func TestOfflineThirdDeviceDoesNotBlockOnlineForwarding(t *testing.T) {
+	s, h := fixture(t)
+	provision(t, s, "alice")
+	_, desktop, _ := ed25519.GenerateKey(rand.Reader)
+	_, phone, _ := ed25519.GenerateKey(rand.Reader)
+	_, old, _ := ed25519.GenerateKey(rand.Reader)
+	a := loginTest(t, s, h, "alice", "desktop", desktop)
+	b := loginTest(t, s, h, "alice", "phone", phone)
+	_ = loginTest(t, s, h, "alice", "retired", old)
+	for id, key := range map[string]ed25519.PrivateKey{"phone": phone, "retired": old} {
+		request(t, h, "approve", a, map[string]string{"deviceId": id, "publicKey": base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}, 200)
+	}
+	sender := socket(t, h, a, desktop)
+	receiver := socket(t, h, b, phone)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	wire := signedEnvelope(t, desktop, make([]byte, 32))
+	if err := sender.Write(ctx, websocket.MessageText, wire); err != nil {
+		t.Fatal(err)
+	}
+	_, received, err := receiver.Read(ctx)
+	if err != nil {
+		t.Fatal("offline third device blocked online forwarding:", err)
+	}
+	if !bytes.Equal(received, wire) {
+		t.Fatal("forwarded frame changed")
+	}
+	if err = receiver.Write(ctx, websocket.MessageText, receivedReceipt(phone, "5e7542d0-7fb0-47c7-a24c-597f81c030ec", "desktop", "phone")); err != nil {
+		t.Fatal(err)
+	}
+	_, raw, err := sender.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ack struct{ Delivered, Targets int }
+	if err = json.Unmarshal(raw, &ack); err != nil {
+		t.Fatal(err)
+	}
+	if ack.Delivered != 1 || ack.Targets != 2 {
+		t.Fatalf("offline recipient must remain undelivered: %+v", ack)
+	}
+}

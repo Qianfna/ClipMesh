@@ -81,6 +81,7 @@ type server struct {
 type delivery struct {
 	source  *peer
 	targets map[string]bool
+	total   int
 	expires time.Time
 }
 
@@ -556,7 +557,7 @@ func (s *server) receipt(p *peer, raw []byte, public ed25519.PublicKey) bool {
 	active := s.peers[peerKey(p.user, in.SourceDeviceID)] == source
 	s.mu.Unlock()
 	if active {
-		ack, _ := json.Marshal(map[string]any{"type": "delivery", "id": in.ID, "delivered": done, "targets": done})
+		ack, _ := json.Marshal(map[string]any{"type": "delivery", "id": in.ID, "delivered": done, "targets": pending.total})
 		return source.write(ack) == nil
 	}
 	return true
@@ -649,9 +650,9 @@ func (s *server) connect(w http.ResponseWriter, r *http.Request) {
 		for target, d := range s.data.Accounts[a.User].Devices {
 			if target != a.DeviceID && d.Approved {
 				all++
-				expected[target] = false
 				if q := s.peers[peerKey(a.User, target)]; q != nil {
 					targets = append(targets, q)
+					expected[target] = false
 				}
 			}
 		}
@@ -661,9 +662,11 @@ func (s *server) connect(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		pendingKey := key + "/" + id
-		available := all > 0 && len(targets) == all && len(s.deliveries) < 128
+		// Forward to online recipients even when another approved device is offline.
+		// Keep the full target count in receipts so offline delivery is never claimed.
+		available := len(targets) > 0 && len(s.deliveries) < 128
 		if available {
-			s.deliveries[pendingKey] = &delivery{p, expected, time.Now().Add(20 * time.Second)}
+			s.deliveries[pendingKey] = &delivery{p, expected, all, time.Now().Add(20 * time.Second)}
 		}
 		s.mu.Unlock()
 		if !available {

@@ -14,7 +14,7 @@ using ClipMesh.Windows;
 internal static class Program
 {
     static readonly Dictionary<string,bool> Results = new();
-    static readonly string Output = Path.Combine(Environment.CurrentDirectory,"build","qa","layout-images-055");
+    static readonly string Output = Environment.GetEnvironmentVariable("CLIPMESH_QA_OUTPUT") ?? Path.Combine(Environment.CurrentDirectory,"build","qa","home-ui-061");
     static MainWindow Window = null!;
     [STAThread] static int Main()
     {
@@ -48,30 +48,58 @@ internal static class Program
         Window=new MainWindow(root,previewMode:true,clipboardWriter:value=>copied=value);Window.Show();Pump();
         Check(Window.Icon is not null,"window_icon_present");
         Check(!Visible<TextBlock>().Any(t=>t.Text.Contains("接续复制") || t.Text=="手机与电脑的剪贴板同步"),"slogans_removed");
-        Check(Visible<TextBlock>().Any(t=>t.Text=="登录 ClipMesh") && Visible<Button>().Any(b=>b.Content as string=="首页"),"home_login_and_navigation");
-        Check(Visible<TextBlock>().Any(t=>t.Text=="局域网连接") && Visible<Button>().Any(b=>b.Content as string=="连接手机"),"lan_connect_directly_available");
-        Shot("home");Click("登录");Check(Visible<TextBlock>().Any(t=>t.Text=="请输入用户名和密码"),"empty_login_validation");
-        Click("使用邀请码注册");Check(Visible<TextBlock>().Any(t=>t.Text=="邀请码"),"invitation_only_in_registration");Click("已有账号，返回登录");
+        var options=Visible<Expander>().ToArray();
+        Check(options.Length==2 && options.All(x=>!x.IsExpanded),"home_has_two_collapsed_options");
+        var lanOption=options.Single(x=>AutomationProperties.GetName(x)=="局域网连接");
+        var accountOption=options.Single(x=>AutomationProperties.GetName(x)=="账号登录");
+        Rect Bounds(FrameworkElement e) => new(e.TransformToAncestor(Window).Transform(new Point()),new Size(e.ActualWidth,e.ActualHeight));
+        Check(Bounds(lanOption).Top<Bounds(accountOption).Top,"lan_before_account_login");
+        Check(!Visible<PasswordBox>().Any() && !Visible<TextBox>().Any(),"login_credentials_initially_hidden");
+        Check(Visible<Button>().Any(b=>b.Content as string=="首页"),"home_navigation_available");
+        Shot("home");
+        Window.Width=720;Window.Height=620;Pump();
+        Check(Bounds(accountOption).Bottom<Window.ActualHeight-70,"compact_home_both_options_fit");Shot("home-compact");
+        Window.Width=980;Window.Height=800;Pump();
+        var header=Tree(lanOption).OfType<System.Windows.Controls.Primitives.ToggleButton>().Single();
+        Check(header.Content==lanOption.Header,"whole_option_header_is_clickable");
+        var toggle=new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(header);
+        ((System.Windows.Automation.Provider.IToggleProvider)toggle.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle)).Toggle();Pump();
+        Check(lanOption.IsExpanded,"option_header_click_expands_body");
+        Check(Visible<Button>().Any(b=>b.Content as string=="连接手机") && Visible<Button>().Any(b=>b.Content as string=="暂停同步"),"lan_expands_connection_and_sync_controls");
+        Shot("lan-expanded");lanOption.IsExpanded=false;
+        accountOption.IsExpanded=true;Pump();
+        Check(!Visible<TextBlock>().Any(t=>t.Text.Contains("美国") || t.Text.Contains("Instabox")) && !Visible<Button>().Any(b=>(b.Content as string)?.Contains("美国")==true),"login_keeps_hosting_details_in_policy");
+        var username=Visible<TextBox>().Single();var password=Visible<PasswordBox>().Single();
+        var usernameLabel=(TextBlock)AutomationProperties.GetLabeledBy(username);
+        var passwordLabel=(TextBlock)AutomationProperties.GetLabeledBy(password);
+        Check(username.Text.Length==0 && password.Password.Length==0 && usernameLabel.Text=="账号" && passwordLabel.Text=="密码","real_labels_and_empty_inputs");
+        username.Focus();Pump();
+        Check(usernameLabel.Margin.Top==8 && usernameLabel.FontSize==12,"focused_empty_label_floats");
+        username.Text="demo_account";password.Focus();Pump();
+        Check(usernameLabel.Margin.Top==8,"filled_label_stays_floating_after_blur");
+        Check(passwordLabel.Margin.Top==8,"password_label_floats_on_focus");
+        password.Password="synthetic-ui-only";Shot("account-filled");
+        accountOption.IsExpanded=false;Pump();
+        Check(password.Password.Length==0,"collapse_clears_password");
+        accountOption.IsExpanded=true;Pump();
+        username.Clear();Visible<Button>().First(b=>b.Content as string=="首页").Focus();Pump();
+        Check(usernameLabel.Margin.Top==23 && passwordLabel.Margin.Top==23,"empty_unfocused_labels_return_inside");
+        Shot("account-empty");Click("登录");Check(Visible<TextBlock>().Any(t=>t.Text=="请输入用户名和密码"),"empty_login_validation");
+        for(int i=0;i<3;i++) {
+            Click("使用邀请码注册");
+            Check(Visible<TextBlock>().Any(t=>t.Text=="邀请码"),"registration_label_"+i);
+            Click("已有账号，返回登录");
+        }
+        Check(Visible<TextBox>().Count()==1 && Visible<PasswordBox>().Count()==1,"form_redraw_keeps_single_input_owners");
+        Shot("account-login");
         var cloudRoot=Path.Combine(root,"synthetic-account");Directory.CreateDirectory(cloudRoot);
         var fixtureKey=Convert.ToBase64String(Enumerable.Repeat((byte)7,32).ToArray());
         var fixtureCloud=new CloudRelay(cloudRoot,new RelaySettings("ws://127.0.0.1:1","fixture","synthetic",fixtureKey,fixtureKey,""));
         typeof(CloudRelay).GetProperty(nameof(CloudRelay.Session))!.SetValue(fixtureCloud,new CloudSession("https://example.invalid","示例账号","synthetic-session"));
         typeof(MainWindow).GetField("_cloud",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(Window,fixtureCloud);
-        Click("历史"); Click("首页"); Pump();
-        var cards=Visible<Border>().Where(x=>AutomationProperties.GetAutomationId(x).StartsWith("home-")).ToDictionary(x=>AutomationProperties.GetAutomationId(x));
-        Rect Bounds(FrameworkElement e) => new(e.TransformToAncestor(Window).Transform(new Point()),new Size(e.ActualWidth,e.ActualHeight));
-        var accountBounds=Bounds(cards["home-account-card"]);var syncBounds=Bounds(cards["home-sync-card"]);var lanBounds=Bounds(cards["home-lan-card"]);var historyBounds=Bounds(cards["home-history-card"]);
-        Console.WriteLine($"HOME bounds: account={accountBounds}; sync={syncBounds}; lan={lanBounds}; history={historyBounds}"); Shot("home-signed-in");
-        Check(Math.Abs(accountBounds.Top-syncBounds.Top)<1 && Math.Abs(accountBounds.Bottom-syncBounds.Bottom)<1 && Math.Abs(accountBounds.Width-syncBounds.Width)<=1.1,"home_top_cards_align");
-        Check(Math.Abs(lanBounds.Top-historyBounds.Top)<1 && Math.Abs(lanBounds.Bottom-historyBounds.Bottom)<1 && Math.Abs(lanBounds.Width-historyBounds.Width)<=1.1,"home_bottom_cards_align");
-        var manage=Visible<Button>().Single(x=>x.Content as string=="管理账号与设备");var pause=Visible<Button>().Single(x=>x.Content as string=="暂停同步");
-        Check(Math.Abs(Bounds(manage).Bottom-Bounds(pause).Bottom)<=1.1,"home_top_actions_align");Shot("home-signed-in");
-        var localStatus=(TextBlock)typeof(MainWindow).GetField("Status",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(Window)!;
-        var cloudStatus=(TextBlock)typeof(MainWindow).GetField("_cloudStatus",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(Window)!;
-        var oldLocal=localStatus.Text;var oldCloud=cloudStatus.Text;
-        Window.Width=720;Window.Height=620;localStatus.Text="中继配置无效或无法启动，正在记录本机剪贴板";cloudStatus.Text="云端离线或登录失效，待发送内容留在本机；局域网可继续使用";Pump();
-        Check(Math.Abs(Bounds(manage).Bottom-Bounds(pause).Bottom)<=1.1,"wrapped_status_keeps_home_actions_aligned");Shot("home-compact-long-state");
-        localStatus.Text=oldLocal;cloudStatus.Text=oldCloud;Window.Width=980;Window.Height=800;Pump();
+        Click("历史");Click("首页");Pump();
+        Check(Visible<Button>().Any(b=>b.Content as string=="管理账号与设备"),"signed_in_account_retained");Shot("account-signed-in");
+        accountOption.IsExpanded=false;
         Click("历史");
         WaitUntil(()=>Visible<Image>().Any(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail"));
         Check(Visible<Image>().Any(x=>x.Source is not null && AutomationProperties.GetAutomationId(x)=="history-image-thumbnail"),"all_filter_displays_image_thumbnail");Shot("history");
@@ -123,18 +151,18 @@ internal static class Program
         var groups=Visible<Expander>().ToArray();Check(groups.Length==4 && groups.All(g=>!g.IsExpanded),"settings_collapsed_by_default");
         var sync=groups.Single(g=>AutomationProperties.GetName(g)=="同步与后台");sync.IsExpanded=true;Pump();
         Check(Visible<Button>().Any(b=>b.Content as string=="暂停 / 恢复同步"),"expand_settings");
-        Click("暂停 / 恢复同步");Click("首页");Check(Visible<Button>().Any(b=>b.Content as string=="恢复同步"),"pause_state_reflected_on_home");
-        Click("恢复同步");
+        Click("暂停 / 恢复同步");Click("首页");lanOption.IsExpanded=true;Pump();Check(Visible<Button>().Any(b=>b.Content as string=="恢复同步"),"pause_state_reflected_on_home");
+        Click("恢复同步");lanOption.IsExpanded=false;Pump();
         Window.Width=720;Window.Height=620;Pump();Shot("home-compact");Check(new[]{"首页","历史","设置"}.All(t=>Visible<Button>().Any(b=>b.Content as string==t)),"compact_window_navigation");
         Window.Width=1360;Window.Height=900;Pump();Shot("home-wide");Click("历史");Shot("history-wide");
         Check(Visible<Button>().Count(b=>b.DataContext is StoredClip)<100,"history_recycling_virtualization");
         Click("设置");var about=Visible<Expander>().Single(g=>AutomationProperties.GetName(g)=="关于 ClipMesh");about.IsExpanded=true;Pump();
-        Check(Visible<TextBlock>().Any(t=>t.Text=="作者：Qianfna"),"author_attribution");
+        Check(Visible<TextBlock>().Any(t=>t.Text=="作者：Qianfan"),"author_attribution");
         Check(Visible<Button>().Any(t=>t.Content as string=="github.com/Qianfna/ClipMesh ↗"),"repository_entry");
         Check(Visible<Button>().Any(t=>t.Content as string=="隐私政策"),"privacy_entry");
         Check(!Visible<TextBlock>().Any(t=>t.Text.Contains("历史最多保留")),"about_excludes_retention");
         Check(LegalNotice.PrivacyText.Contains("qianfan_work@outlook.com") && LegalNotice.PrivacyText.Contains("美国") && LegalNotice.PrivacyText.Contains("Instabox"),"embedded_policy_matches_contact_and_region");
-        Check(LegalNotice.LicenseText.Contains("个人非商业") && LegalNotice.LicenseText.Contains("Qianfna"),"embedded_license");
+        Check(LegalNotice.LicenseText.Contains("个人非商业") && LegalNotice.LicenseText.Contains("Qianfan"),"embedded_license");
         Check(!LegalNotice.HasCloudConsent(root,CloudRelay.DefaultEndpoint),"cloud_default_is_opt_out");
         File.WriteAllText(Path.Combine(root,"cloud-privacy-consent.txt"),LegalNotice.PolicyVersion+"|"+CloudRelay.DefaultEndpoint);
         Check(LegalNotice.HasCloudConsent(root,CloudRelay.DefaultEndpoint) && !LegalNotice.HasCloudConsent(root,"https://other.example"),"cloud_consent_endpoint_bound");
@@ -162,9 +190,13 @@ internal static class Program
     static bool ConsentDialog(Func<bool> open, string action, string agree, bool select) {
         var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(120) }; bool observed=false;
         timer.Tick+=(_,_)=> {
-            var dialog=Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.Title=="启用 ClipMesh 前" || w.Title=="可选云端 · 美国数据处理告知");
+            var dialog=Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.Title=="启用 ClipMesh 前" || w.Title=="使用云端服务前");
             if(dialog is null)return; timer.Stop();
             var nodes=Tree(dialog).ToArray();var enable=nodes.OfType<Button>().Single(b=>b.Content as string==agree);
+            if (dialog.Title=="使用云端服务前") {
+                Check(!nodes.OfType<TextBlock>().Any(t=>t.Text.Contains("美国") || t.Text.Contains("Instabox") || t.Text.Contains("服务地址：")),"cloud_notice_has_no_hosting_details_"+Results.Count);
+                Check(nodes.OfType<CheckBox>().Single().Content.ToString()!.Contains("跨境传输"),"cloud_consent_remains_explicit_"+Results.Count);
+            }
             Check(!enable.IsEnabled,"checkbox_defaults_off_"+Results.Count);
             if(select)nodes.OfType<CheckBox>().Single().IsChecked=true;
             observed=true;nodes.OfType<Button>().Single(b=>b.Content as string==action).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

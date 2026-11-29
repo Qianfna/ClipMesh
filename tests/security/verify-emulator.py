@@ -2,7 +2,8 @@
 from pathlib import Path
 import base64,hashlib,json,os,socket,subprocess,time,urllib.request,uuid
 ROOT=Path(__file__).resolve().parents[2]
-QA=ROOT/'build/qa/security-060'
+QA=Path(os.environ.get('CLIPMESH_SECURITY_QA_OUTPUT',str(ROOT/'build/qa/security-060')))
+QA.mkdir(parents=True,exist_ok=True)
 ADB=r'J:\Android studio-sdk\platform-tools\adb.exe'
 DOTNET=r'J:\dotnet\dotnet.exe'
 SERIAL='emulator-5588'
@@ -43,7 +44,7 @@ def main():
     group=os.urandom(32);seed=os.urandom(32);token=uuid.uuid4().hex+uuid.uuid4().hex
     config={'root':str(QA/('desktop-profile-'+uuid.uuid4().hex)),'endpoint':f'ws://127.0.0.1:{port}/v1/connect','token':token,'key':base64.b64encode(group).decode(),'seed':base64.b64encode(seed).decode()}
     config_file=QA/'network-fixture.private';config_file.write_text(json.dumps(config),encoding='utf-8')
-    relay=subprocess.Popen([str(QA/'clipmesh-relay.exe'),'-listen',f'127.0.0.1:{port}','-data',str(QA/('relay-data-'+uuid.uuid4().hex)),'-desktop-session'],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True)
+    relay=subprocess.Popen([str(ROOT/'build/qa/security-060/clipmesh-relay.exe'),'-listen',f'127.0.0.1:{port}','-data',str(QA/('relay-data-'+uuid.uuid4().hex)),'-desktop-session'],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True)
     relay.stdin.write(json.dumps({'owner':'desktop-security-fixture','token':token})+'\n');relay.stdin.flush()
     def healthy():
         try:

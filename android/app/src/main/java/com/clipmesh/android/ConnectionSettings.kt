@@ -16,20 +16,21 @@ internal object ConnectionSettings {
         val prefs = SecurePrefs.get(context)
         if (!valid(prefs.getString("endpoint", "") ?: "", AndroidIdentity.deviceId(context),
                 prefs.getString("token", "") ?: "", prefs.getString(SyncService.EXTRA_ENCRYPTION_KEY, "") ?: "")) return false
+        prefs.edit().putLong(BackgroundRecovery.USER_START,System.currentTimeMillis()).apply()
+        context.startForegroundService(Intent(context, SyncService::class.java).setAction(SyncService.ACTION_CONNECT))
         prefs.edit().putBoolean("sync_enabled", true).putBoolean("auto_connect", true).apply()
         SyncStartup.markActive(context)
-        context.startForegroundService(Intent(context, SyncService::class.java).setAction(SyncService.ACTION_CONNECT))
         return true
     }
     fun importPairing(context: Context, uri: Uri?): Boolean {
         val pairing = PairingPayload.parse(uri) ?: return false
         val ownId = AndroidIdentity.deviceId(context)
-        if (!valid(pairing.endpoint, ownId, pairing.token, pairing.encryptionKey)) return false
+        if (ownId == pairing.deviceId || !valid(pairing.endpoint, ownId, pairing.token, pairing.encryptionKey)) return false
         SecurePrefs.get(context).edit()
             .putString("endpoint", pairing.endpoint).putString("token", pairing.token)
             .putString(SyncService.EXTRA_ENCRYPTION_KEY, pairing.encryptionKey)
             .putString("peer_signing_public", pairing.signingPublicKey ?: "")
-            .putString("device_id", if (ownId == pairing.deviceId) java.util.UUID.randomUUID().toString() else ownId).apply()
+            .putString("device_id", ownId).apply()
         return true
     }
 }

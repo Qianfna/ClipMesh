@@ -9,6 +9,8 @@
     <item type="id" name="open_settings" />
     <item type="id" name="settings_back" />
     <item type="id" name="start_on_boot" />
+    <item type="id" name="recover_after_kill" />
+    <item type="id" name="hide_recents" />
     <item type="id" name="background_protection" />
     <item type="id" name="system_background_settings" />
     <item type="id" name="authorize_background" />
@@ -19,4 +21,5 @@
     <item type="id" name="clear_records" />
     <item type="id" name="pairing_code" />
     <item type="id" name="pairing_connect" />
+    <item type="id" name="history_image_thumbnail" />
 </resources>

@@ -108,6 +108,7 @@ public sealed class SecureSessions : IDisposable
                         if(envelope.CreatedAt<epoch.At||(envelope.CreatedAt==epoch.At&&sid!=epoch.Epoch))return false;
                         if(epoch.Epoch!=sid)Drop(peer);
                     }
+                    else if(_sessions.TryGetValue(peer,out var existing)&&existing.Ready)Drop(peer);
                     _epochs[peer]=(sid,envelope.CreatedAt);
                     if(!_sessions.ContainsKey(peer)){if(string.CompareOrdinal(_own,peer)<0)Start(peer,key);else Emit(new{v=2,type="hello",from=_own,to=peer,sid=_instance,step=0,body="",publicKey=_public});}
                 }else if(type=="hs"){
@@ -177,6 +178,9 @@ public sealed class SecureSessions : IDisposable
     public bool Queue(StoredClip item,byte[] payload)
     {
         lock(_gate){if(_disposed||payload.LongLength!=item.PayloadBytes||!ClipLimits.Accepts(item.Kind,payload.Length))return false;Expire();
+            if(_dataPending==0&&_sessions.Values.Any(s=>s.InFlight is not null&&DateTimeOffset.UtcNow-s.SentAt>=TimeSpan.FromSeconds(30))) {
+                Reset();Announce();Status?.Invoke("接收方回执超时，正在重新握手并重试；待发送内容保留");return false;
+            }
             foreach(var pair in _targets.ToArray()) {
                 pair.Value.RemoveWhere(id=>_trust.Pins.TryGetValue(id,out var pin)&&(pin.Blocked||(_authorize is not null&&!_authorize(id,pin.PublicKey))));
                 if(pair.Value.Count==0){_targets.Remove(pair.Key);_delivered.Remove(pair.Key);}
@@ -189,7 +193,7 @@ public sealed class SecureSessions : IDisposable
             if(!_delivered.TryGetValue(id,out var done))_delivered[id]=done=new();
             foreach(var peer in targets.Where(p=>!done.Contains(p)).ToArray()){
                 var s=ready.FirstOrDefault(s=>s.Peer==peer);if(s is null)continue;
-                if(s.InFlight==id&&DateTimeOffset.UtcNow-s.SentAt<TimeSpan.FromSeconds(120))continue;
+                if(s.InFlight==id&&DateTimeOffset.UtcNow-s.SentAt<TimeSpan.FromSeconds(30))continue;
                 if(s.InFlight is not null&&s.InFlight!=id)return false;
                 s.InFlight=id;s.SentAt=DateTimeOffset.UtcNow;var chunks=(payload.Length+ChunkSize-1)/ChunkSize;
                 for(int index=0;index<chunks;index++){var data=payload.AsSpan(index*ChunkSize,Math.Min(ChunkSize,payload.Length-index*ChunkSize)).ToArray();try{SendInner(s,"chunk",id,item.Kind,item.MimeType,item.CreatedAt.ToUnixTimeMilliseconds(),payload.Length,index,chunks,data);}finally{CryptographicOperations.ZeroMemory(data);}}

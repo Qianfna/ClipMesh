@@ -10,4 +10,5 @@ interface IClipboardBridge {
     ParcelFileDescriptor openImage(in Uri uri) = 3;
     void stop() = 4;
     String getMime(in Uri uri) = 5;
+    void startShell(IClipboardCallback callback, int userId, int port, String secret) = 6;
 }

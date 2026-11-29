@@ -22,6 +22,7 @@ class HistoryActivity : MobileActivity() {
     private var filter = "all"
     private var loaded = emptyList<HistoryClip>()
     private var revision = 0
+    private val previews = mutableListOf<HistoryImagePreview>()
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "history_revision") runOnUiThread { load() }
     }
@@ -68,6 +69,7 @@ class HistoryActivity : MobileActivity() {
     }
     private fun render() {
         count.text = "${loaded.size} / 100 条 · 本机保存"
+        previews.forEach { it.setActive(false) }; previews.clear()
         rows.removeAllViews()
         val items = loaded.filter { filter == "all" || it.kind == filter }
         if (items.isEmpty()) {
@@ -86,7 +88,9 @@ class HistoryActivity : MobileActivity() {
                 top.addView(ui.text(if (item.kind == "image") "图片" else "文本", 12f, MobileUi.accent, true), LinearLayout.LayoutParams(0, -2, 1f))
                 top.addView(ui.text(if (item.direction == "received") "已接收" else "本机复制", 12f, MobileUi.muted))
                 card.addView(top); ui.space(card, 14)
-                card.addView(ui.text(if (item.kind == "image") "图片 · ${item.bytes / 1024} KB" else item.preview, 16f).apply {
+                if (item.kind == "image") {
+                    val preview = HistoryImagePreview(this, item); previews.add(preview); card.addView(preview)
+                } else card.addView(ui.text(item.preview, 16f).apply {
                     maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 ui.space(card, 14)
@@ -141,8 +145,8 @@ class HistoryActivity : MobileActivity() {
             }.show()
     }
     private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
-    override fun onResume() { super.onResume(); prefs.registerOnSharedPreferenceChangeListener(changes); load() }
-    override fun onPause() { prefs.unregisterOnSharedPreferenceChangeListener(changes); super.onPause() }
+    override fun onResume() { super.onResume(); prefs.registerOnSharedPreferenceChangeListener(changes); previews.forEach { it.setActive(true) }; load() }
+    override fun onPause() { previews.forEach { it.setActive(false) }; prefs.unregisterOnSharedPreferenceChangeListener(changes); super.onPause() }
     override fun onSaveInstanceState(outState: Bundle) { outState.putString("filter", filter); super.onSaveInstanceState(outState) }
-    override fun onDestroy() { ++revision; worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { ++revision; previews.forEach { it.setActive(false) }; previews.clear(); worker.shutdown(); super.onDestroy() }
 }

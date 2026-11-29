@@ -35,6 +35,10 @@ internal class ShizukuClipboardBridge(private val context: Context) : IClipboard
         }
     }
 
+    override fun startShell(value: IClipboardCallback, requestedUserId: Int, port: Int, secret: String) {
+        throw UnsupportedOperationException("Delegation requires the owned user service")
+    }
+
     override fun start(value: IClipboardCallback, requestedUserId: Int) {
         requireOwner()
         require(requestedUserId == Process.myUid() / 100000)

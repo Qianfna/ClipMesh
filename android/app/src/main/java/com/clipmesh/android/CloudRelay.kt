@@ -102,7 +102,10 @@ internal class CloudLink(context: Context,private val receive: (SecureClip)->Boo
     private val prefs=SecurePrefs.get(context)
     private val executor=Executors.newSingleThreadScheduledExecutor {r->Thread(r,"ClipMesh-Cloud").apply{isDaemon=true}}
     private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).pingInterval(20,TimeUnit.SECONDS).readTimeout(0,TimeUnit.MILLISECONDS).build()
-    private val peers=java.util.concurrent.ConcurrentHashMap<String,String>()
+    @Volatile private var peers: Map<String,String> = emptyMap()
+    @Volatile private var lastDisconnect = "none"
+    @Volatile private var framesReceived = 0
+    @Volatile private var framesSent = 0
     private val trust=PeerTrust.get(context.filesDir)
     private val secure=SecureSessions(context.filesDir,api.deviceId,api.key,api.identity.privateKey,"cloud",trust,
         {clip->allowed()&&receive(clip)},{id,key->peers[id]==key},allowed)
@@ -115,7 +118,7 @@ internal class CloudLink(context: Context,private val receive: (SecureClip)->Boo
     init {
         secure.wireAvailable={runCatching{executor.execute{flushWire()}}}
         secure.onDelivered={id->if(allowed())sent(id)}
-        secure.onReady={tick()};secure.onStatus={status(it)}
+        secure.onReady={status("云端安全会话已建立");tick()};secure.onStatus={status(it)}
         executor.scheduleWithFixedDelay({if(!stopped&&allowed())runCatching{connectIfNeeded();if(connected)secure.announce();tick()}.onFailure{status("云端离线或安全会话未就绪；内容留在本机")}},0,5,TimeUnit.SECONDS)
     }
     private fun status(value: String){prefs.edit().putString("cloud_status",value).apply()}
@@ -124,7 +127,7 @@ internal class CloudLink(context: Context,private val receive: (SecureClip)->Boo
         val rows=api.devices();var ownApproved=false;val next=linkedMapOf<String,String>()
         for(i in 0 until rows.length()){val d=rows.getJSONObject(i);if(d.getString("deviceId")==api.deviceId)ownApproved=d.getBoolean("approved")
             if(d.getBoolean("approved")&&d.getString("keyTag")==api.keyTag)next[d.getString("deviceId")]=d.getString("publicKey")}
-        peers.clear();peers.putAll(next);return ownApproved
+        peers=next.toMap();return ownApproved
     }
     private fun connectIfNeeded(){
         if(stopped||!allowed())return
@@ -146,6 +149,7 @@ internal class CloudLink(context: Context,private val receive: (SecureClip)->Boo
                     if(stopped||!allowed()||current!=generation)return@onWorker
                     runCatching{
                         val item=JSONObject(raw);if(item.getString("type")!="clip")return@runCatching
+                        framesReceived++
                         val id=item.getString("sourceDeviceId");val key=peers[id]?:return@runCatching
                         if(!EnvelopeCodec.verify(raw,key))return@runCatching
                         secure.receive(raw)
@@ -157,8 +161,9 @@ internal class CloudLink(context: Context,private val receive: (SecureClip)->Boo
                     }
                 }
             }
-            override fun onClosed(ws: WebSocket,code: Int,reason: String){if(current==generation)disconnected()}
-            override fun onFailure(ws: WebSocket,t: Throwable,response: Response?){if(current==generation)disconnected()}
+            override fun onClosing(ws: WebSocket,code: Int,reason: String){ws.close(code,null)}
+            override fun onClosed(ws: WebSocket,code: Int,reason: String){if(current==generation){lastDisconnect="closed-$code";disconnected()}}
+            override fun onFailure(ws: WebSocket,t: Throwable,response: Response?){if(current==generation){lastDisconnect="failure-"+t.javaClass.simpleName+"-"+(response?.code?:0);disconnected()}}
         })
     }
     private fun disconnected(){connected=false;connecting=false;socket=null;secure.reset();status("云端离线；待发送内容留在本机")}
@@ -168,13 +173,22 @@ internal class CloudLink(context: Context,private val receive: (SecureClip)->Boo
         while(!stopped&&allowed()&&connected){
             if(ws.queueSize()>1024*1024){runCatching{executor.schedule({flushWire()},25,TimeUnit.MILLISECONDS)};return}
             val raw=secure.dequeue()?:return
-            if(!ws.send(raw)){ws.cancel();return}
+            if(!ws.send(raw)){ws.cancel();return};framesSent++
         }
     }
     fun send(item: PendingClip,payload: ByteArray): Boolean {
         if(stopped||!allowed()||!LegalGate.hasCloud(app,api.endpoint)||!connected||item.createdAt<prefs.getLong("cloud_since",Long.MAX_VALUE))return false
         return secure.queue(item,payload)
     }
+    fun hasReadyPeers(): Boolean = connected && secure.hasReadyPeers()
+    fun waitingReceipt(): Boolean = connected && secure.waitingReceipt()
+    fun receiptAgeMillis(): Long = if(connected)secure.receiptAgeMillis() else 0
+    fun networkChanged() { runCatching { executor.execute {
+        if(stopped)return@execute
+        generation++; socket?.cancel();socket=null;connected=false;connecting=false;secure.reset()
+        if(allowed())runCatching{connectIfNeeded()}
+    } } }
+    fun diagnosticSnapshot(): JSONObject = secure.fixtureSnapshot().put("connected",connected).put("approvedPeers",peers.size).put("lastDisconnect",lastDisconnect).put("framesReceived",framesReceived).put("framesSent",framesSent)
     fun suspendImmediately(){stopped=true;connected=false;socket?.cancel()}
     override fun close(){stopped=true;connected=false;generation++;socket?.cancel();executor.shutdownNow();secure.close();api.close();http.connectionPool.evictAll();http.dispatcher.executorService.shutdown()}
 }

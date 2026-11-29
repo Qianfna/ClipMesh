@@ -31,10 +31,7 @@ public partial class MainWindow
         shell.RowDefinitions.Add(new RowDefinition()); shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var top = new DockPanel { Margin = new Thickness(32, 24, 32, 20) };
         var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var mark = new Grid { Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0) };
-        mark.Children.Add(new Border { Width = 18, Height = 21, BorderBrush = DesktopUi.Ink, BorderThickness = new Thickness(2.5), CornerRadius = new CornerRadius(5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top });
-        mark.Children.Add(new Border { Width = 18, Height = 21, BorderBrush = DesktopUi.Ink, BorderThickness = new Thickness(2.5), CornerRadius = new CornerRadius(5), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom });
-        brand.Children.Add(mark); brand.Children.Add(DesktopUi.Text("ClipMesh", 21, true)); top.Children.Add(brand);
+        brand.Children.Add(DesktopUi.BrandImage()); brand.Children.Add(DesktopUi.Text("ClipMesh", 21, true)); top.Children.Add(brand);
         shell.Children.Add(top); Grid.SetRow(_pages, 1); _pages.Margin = new Thickness(32, 0, 24, 16); shell.Children.Add(_pages);
         AddPage("home", BuildHome()); AddPage("history", BuildHistory()); AddPage("settings", BuildSettings());
         var nav = new UniformGrid { Columns = 3, MaxWidth = 600, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(24, 10, 24, 10) };
@@ -66,39 +63,28 @@ public partial class MainWindow
     }
     FrameworkElement BuildHome()
     {
-        var cards = new Grid();
-        cards.ColumnDefinitions.Add(new ColumnDefinition()); cards.ColumnDefinitions.Add(new ColumnDefinition());
-        cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        void Place(UIElement body, string id, int row, int column, double minimum) {
-            var card = DesktopUi.Card(body); card.MinHeight = minimum;
-            card.Margin = new Thickness(column == 0 ? 0 : 10, row == 0 ? 0 : 10, column == 0 ? 10 : 0, row == 0 ? 10 : 0);
-            AutomationProperties.SetAutomationId(card, id); Grid.SetRow(card, row); Grid.SetColumn(card, column); cards.Children.Add(card);
-        }
-        _account = new AccountPanel(this, () => _cloud, compact: true);
-        Place(_account, "home-account-card", 0, 0, 224);
-        var sync = new Grid(); sync.RowDefinitions.Add(new RowDefinition()); sync.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var connection = DesktopUi.Stack(); connection.Children.Add(DesktopUi.Text("同步状态", 17, true)); DesktopUi.Gap(connection, 18);
-        Status.Text = "正在加载本地记录"; Status.Foreground = DesktopUi.Ink; Status.FontSize = 15; Status.TextWrapping = TextWrapping.Wrap; connection.Children.Add(Status);
-        _cloudStatus.Foreground = DesktopUi.Muted; _cloudStatus.FontSize = 13; _cloudStatus.Margin = new Thickness(0, 12, 0, 0); connection.Children.Add(_cloudStatus);
-        sync.Children.Add(connection); _pauseButton.Click += (_, _) => SetPaused(!_paused);
-        _pauseButton.Margin = new Thickness(0, 20, 0, 0); Grid.SetRow(_pauseButton, 1); sync.Children.Add(_pauseButton);
-        Place(sync, "home-sync-card", 0, 1, 224);
-        var lan = new Grid(); lan.RowDefinitions.Add(new RowDefinition()); lan.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var details = DesktopUi.Stack(); _pairingStatus.Foreground = DesktopUi.Muted; _pairingStatus.FontSize = 13; details.Children.Add(_pairingStatus);
-        _lanGroup = DesktopUi.Group("局域网连接", "同一 Wi-Fi · 无需登录", details); lan.Children.Add(_lanGroup);
-        _pairButton.IsEnabled = false; DesktopUi.Style(_pairButton); _pairButton.Margin = new Thickness(0, 18, 0, 0);
+        var content = DesktopUi.Stack(); content.MaxWidth = 720;
+        Heading(content, "连接设备", "选择一种连接方式");
+        var lan = DesktopUi.Stack();
+        _pairingStatus.Foreground = DesktopUi.Muted; _pairingStatus.FontSize = 13; lan.Children.Add(_pairingStatus);
+        _pairButton.IsEnabled = false; DesktopUi.Style(_pairButton, primary: true);
         _pairButton.Click += async (_, _) => { if (!_previewMode) await BeginPairingAsync(); };
-        AutomationProperties.SetAutomationId(_pairButton, "pair-phone"); Grid.SetRow(_pairButton, 1); lan.Children.Add(_pairButton);
-        Place(lan, "home-lan-card", 1, 0, 174);
-        var local = new Grid(); local.RowDefinitions.Add(new RowDefinition()); local.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var summary = DesktopUi.Stack(); summary.Children.Add(DesktopUi.Text("本机历史", 17, true)); DesktopUi.Gap(summary, 14);
-        _historyCount.FontSize = 15; summary.Children.Add(_historyCount); local.Children.Add(summary);
-        var actions = new Grid(); actions.ColumnDefinitions.Add(new ColumnDefinition()); actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) }); actions.ColumnDefinitions.Add(new ColumnDefinition());
-        var history = DesktopUi.Button("查看历史", () => Navigate("history"), primary: true); history.Margin = new Thickness(0, 18, 0, 0); actions.Children.Add(history);
-        var settings = DesktopUi.Button("打开设置", () => Navigate("settings")); settings.Margin = history.Margin; Grid.SetColumn(settings, 2); actions.Children.Add(settings);
-        Grid.SetRow(actions, 1); local.Children.Add(actions); Place(local, "home-history-card", 1, 1, 174);
-        return DesktopUi.Scroll(cards);
+        AutomationProperties.SetAutomationId(_pairButton, "pair-phone"); lan.Children.Add(_pairButton);
+        DesktopUi.Gap(lan, 14); lan.Children.Add(DesktopUi.Text("同步状态", 16, true));
+        Status.Text = "正在加载本地记录"; Status.Foreground = DesktopUi.Muted; Status.FontSize = 13;
+        Status.TextWrapping = TextWrapping.Wrap; Status.Margin = new Thickness(0, 10, 0, 0); lan.Children.Add(Status);
+        _pauseButton.Click += (_, _) => SetPaused(!_paused); lan.Children.Add(_pauseButton);
+        _lanGroup = DesktopUi.Group("局域网连接", "同一 Wi-Fi · 无需登录", lan);
+        AutomationProperties.SetAutomationId(_lanGroup, "home-lan-option");
+        content.Children.Add(DesktopUi.Card(_lanGroup));
+        var accountBody = DesktopUi.Stack(); _account = new AccountPanel(this, () => _cloud, compact: true);
+        accountBody.Children.Add(_account); _cloudStatus.Foreground = DesktopUi.Muted;
+        _cloudStatus.FontSize = 13; _cloudStatus.Margin = new Thickness(0, 12, 0, 0); accountBody.Children.Add(_cloudStatus);
+        var accountGroup = DesktopUi.Group("账号登录", "登录后连接你的设备", accountBody);
+        AutomationProperties.SetAutomationId(accountGroup, "home-account-option");
+        accountGroup.Collapsed += (_, _) => { _account.ClearPassword(); System.Windows.Input.Keyboard.ClearFocus(); };
+        content.Children.Add(DesktopUi.Card(accountGroup));
+        return DesktopUi.Scroll(content);
     }
     FrameworkElement BuildHistory()
     {
@@ -178,9 +164,9 @@ public partial class MainWindow
         devices.Children.Add(DesktopUi.Button("设备安全与身份校验", OpenDeviceSecurity));
         devices.Children.Add(DesktopUi.Button("授权帮助", () => MessageBox.Show(this, "手机端可通过 Shizuku 保留授权，或使用电脑授权工具。电脑临时授权在手机重启、桥接退出后需重新启用。", "手机后台授权", MessageBoxButton.OK, MessageBoxImage.Information)));
         content.Children.Add(DesktopUi.Card(DesktopUi.Group("设备连接", "局域网配对 · 手机后台授权", devices)));
-        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh 0.6.0", 16, true)); DesktopUi.Gap(about);
-        about.Children.Add(DesktopUi.Text("作者：Qianfna", 14)); DesktopUi.Gap(about, 6);
-        about.Children.Add(DesktopUi.Text("© 2026 Qianfna", 13, muted: true));
+        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh 0.6.1", 16, true)); DesktopUi.Gap(about);
+        about.Children.Add(DesktopUi.Text("作者：Qianfan", 14)); DesktopUi.Gap(about, 6);
+        about.Children.Add(DesktopUi.Text("© 2026 Qianfan", 13, muted: true));
         about.Children.Add(DesktopUi.Button("github.com/Qianfna/ClipMesh ↗", () => LegalNotice.OpenRepository(this)));
         about.Children.Add(DesktopUi.Button("隐私政策", () => LegalNotice.ShowPrivacy(this)));
         about.Children.Add(DesktopUi.Button("个人非商业使用许可证", () => LegalNotice.ShowLicense(this)));

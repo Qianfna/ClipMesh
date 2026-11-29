@@ -30,6 +30,6 @@ internal class BackgroundRetry {
 internal enum class RestoreReason { BOOT, PACKAGE_REPLACED, SHIZUKU }
 internal object StartupPolicy {
     fun shouldRestore(reason: RestoreReason, enabled: Boolean, paired: Boolean,
-        startOnBoot: Boolean, sameBoot: Boolean): Boolean = enabled && paired &&
-        (if (reason == RestoreReason.BOOT) startOnBoot else sameBoot || startOnBoot)
+        startOnBoot: Boolean, sameBoot: Boolean, recover: Boolean = true): Boolean = enabled && paired &&
+        (if (reason == RestoreReason.BOOT) startOnBoot else if(sameBoot)recover else startOnBoot)
 }

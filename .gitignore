@@ -17,6 +17,8 @@ admin-web/.venv/
 admin-web/staticfiles/
 admin-web/**/__pycache__/
 *.user
+**/__pycache__/
+*.pyc
 
 # Local distribution, operational records, credentials and caches
 发布/

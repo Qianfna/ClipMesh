@@ -154,8 +154,8 @@ public partial class MainWindow : Window
                     Show(); WindowState = WindowState.Normal; Navigate("home"); Activate();
                     return MessageBox.Show(this, $"手机请求配对：{request.Name}\n请核对手机显示的校验码：{request.Verification}\n只有两端一致时才允许。", "允许手机连接", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
                 }).Task);
-            _pairing.Paired += () => Dispatcher.BeginInvoke(() => _pairingStatus.Text = "手机已完成配对，后续可直接连接");
-            _pairingStatus.Text = $"配对码：{_pairing.Code}（5 分钟有效）\n在手机展开局域网连接，核对两端代码后允许。";
+            _pairing.Paired += () => Dispatcher.BeginInvoke(() => _pairingStatus.Text = "配对资料已交付给手机。请查看两端同步状态；如提示身份批准，在设备安全中核对后允许。以后无需重复配对。手机换网后先查找电脑；配对失败不会清除原配置。");
+            _pairingStatus.Text = $"配对码：{_pairing.Code}（5 分钟有效，失效后重新点“连接手机”）\n手机与电脑接入同一局域网，展开手机的“局域网连接”自动查找。自动请求出现后核对两端校验码并批准，无需填 IP 或密钥。未发现时检查访客网络隔离和本应用防火墙权限。普通手机可用系统分享或回到首页发送；增强授权可跳过。";
         }
         catch { _pairingStatus.Text = "暂时无法开启配对，请检查本地中继文件或已有配置；也可使用原配对配置导入。"; }
         finally { _pairButton.IsEnabled = true; }

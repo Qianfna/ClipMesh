@@ -19,7 +19,8 @@ internal class BackgroundSendState {
     @Synchronized fun summary(): String = when {
         adb?.ready == true -> adb!!.detail
         shizuku.ready -> shizuku.detail
-        else -> "仅前台自动发送：后台监听尚未就绪。" +
+        else -> "普通模式：系统分享或回到首页发送。后台捕获不可用；增强授权是可选功能。" +
             (adb?.detail ?: shizuku.detail).let { if (it.isBlank()) "" else "\n$it" }
     }
+    @Synchronized fun enhancedReady(): Boolean = adb?.ready == true || shizuku.ready
 }

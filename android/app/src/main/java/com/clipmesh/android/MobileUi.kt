@@ -15,6 +15,9 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.text.Editable
+import android.text.TextWatcher
+import android.graphics.Rect
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -48,7 +51,7 @@ internal class MobileUi(val context: Context) {
     }
     fun heading(parent: LinearLayout, title: String, subtitle: String) {
         val brand = row()
-        brand.addView(Icon(context, "mesh", accent), LinearLayout.LayoutParams(dp(30), dp(30)))
+        brand.addView(ImageView(context).apply { setImageResource(R.drawable.clipmesh_brand); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(dp(36), dp(36)))
         brand.addView(text("  ClipMesh", 17f, ink, true))
         parent.addView(brand); space(parent, 20)
         parent.addView(text(title, 26f, ink, true)); space(parent, 8)
@@ -68,13 +71,37 @@ internal class MobileUi(val context: Context) {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); height = dp(56) }
     }
     fun addField(parent: LinearLayout, title: String, secret: Boolean = false, viewId: Int = View.generateViewId()): EditText {
-        val input = field(title, secret).apply { id = viewId }
-        parent.addView(text(title, 13f, ink, true).apply { labelFor = input.id },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
-        input.hint = if (secret) "请输入密码" else "请输入$title"
-        (input.layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
-        parent.addView(input)
-        return input
+        val input = FloatingEditText(context).apply {
+            id = viewId; textSize = 16f; setTextColor(ink); hint = null
+            isSingleLine = true; isSaveEnabled = false
+            inputType = InputType.TYPE_CLASS_TEXT or if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_NORMAL
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            background = null; minimumHeight = dp(68); setPadding(dp(16), dp(26), dp(16), dp(8))
+        }
+        val box = FrameLayout(context).apply {
+            background = shape(MobileUi.background, 14, true); minimumHeight = dp(68)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14); bottomMargin = dp(4) }
+        }
+        val label = text(title, 16f, muted).apply {
+            labelFor = input.id; isClickable = false; isFocusable = false
+            isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        box.addView(input, FrameLayout.LayoutParams(-1, -2))
+        box.addView(label, FrameLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); rightMargin = dp(16); topMargin = dp(23) })
+        fun update() {
+            val floating = input.hasFocus() || input.text.isNotEmpty()
+            label.textSize = if (floating) 12f else 16f
+            (label.layoutParams as FrameLayout.LayoutParams).apply { topMargin = dp(if (floating) 8 else 23) }.also { label.layoutParams = it }
+            label.setTextColor(if (input.hasFocus()) ink else muted)
+            box.background = shape(MobileUi.background, 14, true).apply { setStroke(dp(if (input.hasFocus()) 2 else 1), if (input.hasFocus()) ink else line) }
+        }
+        input.labelStateChanged = { update() }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { update() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        parent.addView(box); update(); return input
     }
     fun button(title: String, primary: Boolean = false, clicked: () -> Unit) = Button(context).apply {
         text = title; textSize = 15f; isAllCaps = false; setTextColor(if (primary) Color.WHITE else accent)
@@ -88,7 +115,7 @@ internal class MobileUi(val context: Context) {
     fun caption(parent: LinearLayout, text: String): TextView = text(text, 13f, muted).also {
         parent.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     }
-    fun disclosure(parent: LinearLayout, title: String, subtitle: String, icon: String = "settings", expanded: Boolean = false, onExpand: (() -> Unit)? = null): LinearLayout {
+    fun disclosure(parent: LinearLayout, title: String, subtitle: String, icon: String = "settings", expanded: Boolean = false, onExpand: (() -> Unit)? = null, onCollapse: (() -> Unit)? = null): LinearLayout {
         val card = card(parent)
         val header = row().apply { minimumHeight = dp(52); isFocusable = true }
         header.addView(Icon(context, icon, muted), LinearLayout.LayoutParams(dp(22), dp(22)))
@@ -109,10 +136,17 @@ internal class MobileUi(val context: Context) {
                 arrow.animate().rotation(if (opening) 90f else 0f).setDuration(200).start()
             } else arrow.rotation = if (opening) 90f else 0f
             body.visibility = if (opening) View.VISIBLE else View.GONE
-            if (opening) onExpand?.invoke()
+            if (opening) onExpand?.invoke() else onCollapse?.invoke()
             header.contentDescription = "$title，${if (opening) "已展开" else "已折叠"}"
         }
         return body
+    }
+}
+
+private class FloatingEditText(context: Context) : EditText(context) {
+    var labelStateChanged: (() -> Unit)? = null
+    override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(focused, direction, previouslyFocusedRect); labelStateChanged?.invoke()
     }
 }
 
@@ -141,6 +175,7 @@ internal class Icon @JvmOverloads constructor(context: Context, private val kind
 /** Fixed navigation with system-bar and keyboard safe areas on Android 12–16+. */
 abstract class MobileActivity : Activity() {
     internal val ui by lazy { MobileUi(this) }
+    override fun onResume() { super.onResume(); BackgroundRecovery.applyRecents(this) }
     internal fun showPage(tab: String, content: LinearLayout) {
         window.setDecorFitsSystemWindows(false)
         val root = ui.column().apply { setBackgroundColor(MobileUi.background) }
