@@ -75,6 +75,10 @@ def main():
  if obj['draft']:obj=api('/repos/'+REPO+'/releases/'+str(receipt['release_id']),'PATCH',{'draft':False})
  assert not obj['draft'] and obj['prerelease']
  receipt.update(release=obj['html_url'],published_at=obj['published_at']);save()
+ # Draft assets use temporary untagged URLs. Refresh after publication.
+ published_assets={x['id']:x for x in api('/repos/'+REPO+'/releases/'+str(receipt['release_id']))['assets']}
+ for item in receipt['assets']:item['url']=published_assets[item['id']]['browser_download_url']
+ save()
  # Anonymous downloads avoid forwarding any API credential to asset CDNs.
  for item in receipt['assets']:
   for attempt in range(4):
