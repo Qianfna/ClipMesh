@@ -1,7 +1,7 @@
 # ClipMesh 隐私政策
 
 版本：0.6.0 安全修订；生效及更新日期：2026年11月29日
-客户端开发及隐私联系：Qianfna（个人开发者）
+客户端开发及隐私联系：Qianfan（个人开发者）
 私人联系邮箱：qianfan_work@outlook.com
 官方项目：https://github.com/Qianfna/ClipMesh
 
@@ -43,7 +43,7 @@ Windows 默认将配置、历史与待发送队列保存在 %LOCALAPPDATA%\ClipM
 
 四、美国云端处理与数据出境
 
-默认服务接收方：Qianfna 维护的 ClipMesh 云端服务；基础设施托管方：Instabox。处理地点：美国。联系及权利渠道：qianfan_work@outlook.com。
+默认服务接收方：Qianfan 维护的 ClipMesh 云端服务；基础设施托管方：Instabox。处理地点：美国。联系及权利渠道：qianfan_work@outlook.com。
 
 使用该云端时，账号验证信息、设备及连接信息、上述元数据和同步密文会通过网络发送至美国服务器，以完成邀请注册、登录、设备批准、在线密文转发及安全维护。网络链路可能经过其他国家或地区，不能承诺“数据全部留在中国境内”或“绝不出境”。正文加密不消除元数据与账号信息的出境事实。
 
