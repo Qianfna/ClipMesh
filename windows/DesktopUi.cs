@@ -95,7 +95,8 @@ internal static class DesktopUi
             new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop });
     }
     public static Expander Group(string title, string detail, Panel body) {
-        var header = Stack(); header.Children.Add(Text(title, 16, true)); Gap(header, 5); header.Children.Add(Text(detail, 12, muted: true));
+        var header = Stack(); header.Children.Add(Text(title, 16, true));
+        if (!string.IsNullOrWhiteSpace(detail)) { Gap(header, 5); header.Children.Add(Text(detail, 12, muted: true)); }
         var group = new Expander { Header = header, Content = body, IsExpanded = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(group, title); body.Margin = new Thickness(0, 16, 0, 0);
         group.Template = (ControlTemplate)XamlReader.Parse("""

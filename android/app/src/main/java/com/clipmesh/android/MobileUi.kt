@@ -49,13 +49,12 @@ internal class MobileUi(val context: Context) {
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setLineSpacing(dp(3).toFloat(), 1f)
     }
-    fun heading(parent: LinearLayout, title: String, subtitle: String) {
+    fun heading(parent: LinearLayout, title: String) {
         val brand = row()
         brand.addView(ImageView(context).apply { setImageResource(R.drawable.clipmesh_brand); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(dp(36), dp(36)))
         brand.addView(text("  ClipMesh", 17f, ink, true))
         parent.addView(brand); space(parent, 20)
-        parent.addView(text(title, 26f, ink, true)); space(parent, 8)
-        parent.addView(text(subtitle, 14f, muted)); space(parent, 26)
+        parent.addView(text(title, 26f, ink, true)); space(parent, 26)
     }
     fun card(parent: LinearLayout, color: Int = Color.WHITE): LinearLayout = column().apply {
         background = shape(color)
@@ -115,12 +114,12 @@ internal class MobileUi(val context: Context) {
     fun caption(parent: LinearLayout, text: String): TextView = text(text, 13f, muted).also {
         parent.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     }
-    fun disclosure(parent: LinearLayout, title: String, subtitle: String, icon: String = "settings", expanded: Boolean = false, onExpand: (() -> Unit)? = null, onCollapse: (() -> Unit)? = null): LinearLayout {
+    fun disclosure(parent: LinearLayout, title: String, icon: String = "settings", expanded: Boolean = false, onExpand: (() -> Unit)? = null, onCollapse: (() -> Unit)? = null): LinearLayout {
         val card = card(parent)
         val header = row().apply { minimumHeight = dp(52); isFocusable = true }
         header.addView(Icon(context, icon, muted), LinearLayout.LayoutParams(dp(22), dp(22)))
         val titles = column().apply { setPadding(dp(14), 0, dp(8), 0) }
-        titles.addView(text(title, 16f, ink, true)); space(titles, 5); titles.addView(text(subtitle, 12f, muted))
+        titles.addView(text(title, 16f, ink, true))
         header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         val arrow = Icon(context, "chevron", muted).apply { rotation = if (expanded) 90f else 0f }
         header.addView(arrow, LinearLayout.LayoutParams(dp(20), dp(20)))

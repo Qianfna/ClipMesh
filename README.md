@@ -2,15 +2,15 @@
 
 Windows / Android 剪贴板同步工具，提供本机历史、局域网配对与可选云端中转。作者：**Qianfan**。
 
-- Windows **0.6.4**：原生 WPF，提供按当前用户安装的 x64 安装程序，包含 .NET 运行时。
+- Windows **0.6.5**：原生 WPF，提供按当前用户安装的 x64 安装程序，包含 .NET 运行时。
 - Android **0.6.4**（versionCode 20）：Android 12 及以上。可选开机恢复、系统回收恢复和最近任务隐藏，新选项默认关闭。
-- [下载 0.6.4 预览版](https://github.com/Qianfna/ClipMesh/releases/tag/v0.6.4)。旧版本保留在 Releases。
+- [下载预览版](https://github.com/Qianfna/ClipMesh/releases/tag/v0.6.5)。旧版本保留在 Releases。
 - 官方仓库：https://github.com/Qianfna/ClipMesh
 - 隐私联系：qianfan_work@outlook.com。请勿在公开 Issue 提交凭据、配对材料或真实剪贴板。
 
 ## 安装与使用
 
-电脑下载 `ClipMesh-0.6.4-Windows-x64-Setup.exe` 并按向导安装，无需另装 .NET。默认安装到当前用户的程序目录，提供开始菜单和卸载入口，桌面快捷方式可选，不自动修改开机启动。升级前请从系统托盘正常退出旧版。卸载只移除程序，保留 `%LOCALAPPDATA%\ClipMesh` 中的账号、配对和历史。安装包未进行代码签名，可用同一 Release 的 SHA256SUMS.txt 核对完整性。
+电脑下载 `ClipMesh-0.6.5-Windows-x64-Setup.exe` 并按向导安装，无需另装 .NET。默认安装到当前用户的程序目录，提供开始菜单和卸载入口，桌面快捷方式可选，不自动修改开机启动。升级前请从系统托盘正常退出旧版。卸载只移除程序，保留 `%LOCALAPPDATA%\ClipMesh` 中的账号、配对和历史。安装包未进行代码签名，可用同一 Release 的 SHA256SUMS.txt 核对完整性。
 
 手机安装 `ClipMesh-0.6.4-android-preview.apk`。沿用原预览签名，可覆盖升级；不要卸载或清数据。本地旧版压缩包及其启动入口保留，源码目录里的根启动脚本只在相应旧发布目录存在时适用。
 
@@ -58,11 +58,13 @@ go build -trimpath -o ../build/qa/security-060/clipmesh-relay.exe ./cmd/clipmesh
 Pop-Location
 dotnet build windows/ClipMesh.Windows.csproj -c Release
 dotnet run --project tests/windows/ClipMesh.Checks.csproj
+dotnet run --project tests/startup/StartupChecks.csproj -c Release
 dotnet run --project tests/security/ClipMesh.SecurityChecks.csproj -c Release
-dotnet publish windows/ClipMesh.Windows.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -o build/qa/windows-installer-064/payload/windows
+dotnet publish windows/ClipMesh.Windows.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -o 发布/v0.6.5/windows
+python 工具/构建Windows自启安装包.py
 ```
 
-在 `relay` 目录运行 `go test ./...`。管理后台依赖见其 `requirements.txt`。Android使用JDK17、SDK35、Gradle8.7；Windows开发环境可用 `工具/构建安卓.ps1`，或按CI中的命令构建。Windows 安装器源码在 `windows/installer/ClipMesh.nsi`，使用 NSIS 3.13；项目内的构建脚本见 `工具/构建Windows安装包.py`。源码不含账号、私钥、运行数据及安卓签名密钥。
+在 `relay` 目录运行 `go test ./...`。管理后台依赖见其 `requirements.txt`。Android使用JDK17、SDK35、Gradle8.7；Windows开发环境可用 `工具/构建安卓.ps1`，或按CI中的命令构建。Windows 安装器源码在 `windows/installer/ClipMesh.nsi`，使用 NSIS 3.13；项目内的构建脚本见 `工具/构建Windows自启安装包.py`。源码不含账号、私钥、运行数据及安卓签名密钥。
 
 云端部署需自行准备HTTPS入口、环境变量、密钥和数据卷。部署模板不是公开运行中的服务器配置。部署前应明确运营者、托管地区、实际保存期限、删除机制和依法需要的出境手续，不能以发布源码或勾选同意替代。
 

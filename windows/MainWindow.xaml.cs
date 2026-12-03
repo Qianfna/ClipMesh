@@ -42,12 +42,16 @@ public partial class MainWindow : Window
     readonly TextBlock _pairingStatus = new() { TextWrapping = TextWrapping.Wrap };
     readonly bool _previewMode;
     readonly Action<ClipRecord>? _clipboardWriter;
+    readonly IStartupRegistration? _startup;
 
-    public MainWindow(string? dataRoot = null, bool startInTray = false, int pairingPort = PairingHost.DefaultPort, bool previewMode = false, Action<ClipRecord>? clipboardWriter = null)
+    public MainWindow(string? dataRoot = null, bool startInTray = false, int pairingPort = PairingHost.DefaultPort, bool previewMode = false, Action<ClipRecord>? clipboardWriter = null, IStartupRegistration? startupRegistration = null)
     {
         _pairingPort = pairingPort; _previewMode = previewMode; _clipboardWriter = clipboardWriter;
         _root = dataRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipMesh");
+        _startup = startupRegistration ?? (!previewMode && dataRoot is null
+            ? new WindowsStartupRegistration(Path.Combine(AppContext.BaseDirectory, "ClipMesh.Windows.exe")) : null);
         InitializeComponent(); History.ItemsSource = _history;
+        if (startInTray) { ShowActivated = false; ShowInTaskbar = false; WindowState = WindowState.Minimized; }
         CollectionViewSource.GetDefaultView(_history).Filter = value => value is StoredClip item && (_historyFilter == "all" || item.Kind == _historyFilter);
         _retryDelivery.Tick += async (_, _) => {
             if(_transport is not null)_secureLan?.Announce();
@@ -61,7 +65,7 @@ public partial class MainWindow : Window
                 () => !_paused && _store is not null);
             _monitor.Start(); SetupTray();
         };
-        Loaded += async (_, _) => { if (startInTray && File.Exists(Path.Combine(_root, "relay.json"))) Hide(); await InitializeAsync(); };
+        Loaded += async (_, _) => { if (startInTray) Hide(); await InitializeAsync(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
         Closing += (_, e) => { if (!_exit) { e.Cancel = true; Hide(); } };
         Closed += (_, _) =>
@@ -111,7 +115,11 @@ public partial class MainWindow : Window
         catch { _settings = null; Status.Text = "中继配置无效或无法启动，正在记录本机剪贴板"; }
     }
 
-    void ShowHistory() { Show(); WindowState = WindowState.Normal; Navigate("history"); Activate(); }
+    void ShowMainWindow()
+    {
+        ShowInTaskbar = true; ShowActivated = true; WindowState = WindowState.Normal; Show(); Activate();
+    }
+    void ShowHistory() { ShowMainWindow(); Navigate("history"); }
 
     void SetupTray()
     {
@@ -124,13 +132,14 @@ public partial class MainWindow : Window
         var exit = new Forms.ToolStripMenuItem("退出"); exit.Click += (_, _) => { _exit = true; Close(); };
         menu.Items.AddRange(new Forms.ToolStripItem[] { open, connect, pause, clear, exit });
         _tray = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application, Text = "ClipMesh", Visible = true, ContextMenuStrip = menu };
-        _tray.DoubleClick += (_, _) => { Show(); WindowState = WindowState.Normal; Navigate("home"); Activate(); };
+        _tray.DoubleClick += (_, _) => { ShowMainWindow(); Navigate("home"); };
     }
 
     async Task BeginPairingAsync(bool reveal = true)
     {
         if (_previewMode) return;
-        _pairButton.IsEnabled = false; Show(); WindowState = WindowState.Normal; Navigate("home"); Activate();
+        _pairButton.IsEnabled = false;
+        if (reveal) { ShowMainWindow(); Navigate("home"); }
         if (reveal && _lanGroup is not null) _lanGroup.IsExpanded = true;
         try
         {
@@ -151,7 +160,7 @@ public partial class MainWindow : Window
             _pairing = new PairingHost(new PairingPayload(_settings.Endpoint, _settings.DeviceId, _settings.Token,
                 _settings.EncryptionKey, _settings.SigningPublicKey), port: _pairingPort, approve: request => Dispatcher.InvokeAsync(() =>
                 {
-                    Show(); WindowState = WindowState.Normal; Navigate("home"); Activate();
+                    ShowMainWindow(); Navigate("home");
                     return MessageBox.Show(this, $"手机请求配对：{request.Name}\n请核对手机显示的校验码：{request.Verification}\n只有两端一致时才允许。", "允许手机连接", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
                 }).Task);
             _pairing.Paired += () => Dispatcher.BeginInvoke(() => _pairingStatus.Text = "配对资料已交付给手机。请查看两端同步状态；如提示身份批准，在设备安全中核对后允许。以后无需重复配对。手机换网后先查找电脑；配对失败不会清除原配置。");

@@ -47,10 +47,9 @@ class MainActivity : MobileActivity() {
         try {
         importPairing(intent?.data)
         val content = ui.column()
-        ui.heading(content, "连接设备", "选择一种连接方式")
+        ui.heading(content, "连接设备")
         pairingWorker.execute {runCatching {LocalInbox.open(this)}.onFailure {runOnUiThread {if(!isFinishing&&::status.isInitialized)status.text="旧记录保护未全部完成，原数据保留；请检查存储后重试"}}}
-        val lan = ui.disclosure(content, "局域网连接", "同一 Wi-Fi · 无需登录", "wifi", onExpand = { discoverOnResume = true; searchComputers() })
-        lan.addView(ui.text("连接你的电脑", 18f, MobileUi.ink, true))
+        val lan = ui.disclosure(content, "局域网连接", "wifi", onExpand = { discoverOnResume = true; searchComputers() })
         pairingCode = ui.addField(lan, "电脑上的 6 位配对码", viewId = R.id.pairing_code).apply {
             id = R.id.pairing_code
             contentDescription = "电脑上的 6 位配对码"

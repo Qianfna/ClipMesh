@@ -25,7 +25,7 @@ public partial class App : Application
         var root = Path.GetFullPath(dataRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipMesh"));
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant())));
         _instance = new Mutex(true, @"Local\ClipMesh-" + hash, out _ownsInstance);
-        if (!_ownsInstance) { MessageBox.Show("ClipMesh 已在系统托盘运行。", "ClipMesh"); Shutdown(); return; }
+        if (!_ownsInstance) { if (!e.Args.Contains("--tray")) MessageBox.Show("ClipMesh 已在系统托盘运行。", "ClipMesh"); Shutdown(); return; }
         // An alternate pairing port is for isolated QA profiles only.
         if (pairingPort != PairingHost.DefaultPort && dataRoot is null) { Shutdown(2); return; }
         ShutdownMode = ShutdownMode.OnExplicitShutdown;

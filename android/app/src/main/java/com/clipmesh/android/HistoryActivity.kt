@@ -30,7 +30,7 @@ class HistoryActivity : MobileActivity() {
         super.onCreate(state)
         filter = state?.getString("filter") ?: "all"
         val content = ui.column()
-        ui.heading(content, "历史记录", "最近的文本与图片")
+        ui.heading(content, "历史记录")
         val summary = ui.row()
         count = ui.text("正在读取…", 13f, MobileUi.muted)
         summary.addView(count, LinearLayout.LayoutParams(0, -2, 1f))
@@ -77,7 +77,6 @@ class HistoryActivity : MobileActivity() {
             empty.addView(Icon(this, "history", MobileUi.accent), LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
             ui.space(empty, 20)
             empty.addView(ui.text(if (loaded.isEmpty()) "还没有历史记录" else "暂无此类记录", 18f, MobileUi.ink, true))
-            ui.caption(empty, "同步后的文本与图片会出现在这里")
             return
         }
         val format = SimpleDateFormat("MM月dd日  HH:mm", Locale.SIMPLIFIED_CHINESE)

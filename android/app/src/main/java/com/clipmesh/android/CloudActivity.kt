@@ -24,7 +24,7 @@ class CloudActivity : MobileActivity() {
         if(!LegalGate.hasCloud(this)){LegalGate.requestCloud(this){if(it)recreate()else finish()};return}
         api = CloudApi(this)
         val content = ui.column()
-        ui.heading(content, "账号与设备", "管理已登录的设备")
+        ui.heading(content, "账号与设备")
         panel = ui.card(content)
         showPage("home", content)
         draw()

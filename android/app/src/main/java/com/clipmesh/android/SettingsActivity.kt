@@ -18,7 +18,6 @@ class SettingsActivity : MobileActivity() {
     private lateinit var required: LinearLayout
     private lateinit var connection: TextView
     private lateinit var capture: TextView
-    private var lastCheck = false
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if(key in setOf("sync_status","auto_status","capture_enhanced")) runOnUiThread { refresh(false) }
     }
@@ -31,16 +30,16 @@ class SettingsActivity : MobileActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val content = ui.column()
-        ui.heading(content,"设置","连接、发送方式与此手机的后台状态")
-        val account=ui.disclosure(content,"账号与设备","登录与身份批准","mesh")
+        ui.heading(content, "设置")
+        val account=ui.disclosure(content,"账号与设备","mesh")
         account.addView(ui.button("管理账号与设备"){startActivity(Intent(this,CloudActivity::class.java))})
         account.addView(ui.button("设备安全与身份校验"){startActivity(Intent(this,DeviceSecurityActivity::class.java))})
-        val background=ui.disclosure(content,"启动与后台","返回应用自动复查","settings")
+        val background=ui.disclosure(content,"启动与后台","settings")
         required=ui.column();background.addView(required)
-        val auth=ui.disclosure(content,"剪贴板发送方式","普通模式可用 · 增强授权可选","shield")
+        val auth=ui.disclosure(content,"剪贴板发送方式","shield")
         capture=ui.caption(auth,"").apply{id=R.id.authorization_status}
         ui.caption(auth,"普通手机无需 root、Shizuku 或电脑 ADB。在其他应用选择“分享 → ClipMesh”；或复制后回到首页，点“发送当前剪贴板”。锁屏后本应用暂停同步，解锁后恢复。")
-        val extra=ui.disclosure(auth,"可选：增强后台捕获","仅适用于自行安装并启动 Shizuku 的用户","shield")
+        val extra=ui.disclosure(auth,"可选：增强后台捕获","shield")
         ui.caption(extra,"增强权限允许部分设备在后台捕获。授权、系统版本与机型均会影响结果；电池豁免不等于剪贴板权限，也不能保证永久运行。无线调试启动的 Shizuku 在重启后需重新启动。")
         extra.addView(ui.button("启用或恢复 Shizuku 捕获"){
             val access=BackgroundClipboard.authorization(this)
@@ -56,7 +55,7 @@ class SettingsActivity : MobileActivity() {
             }
         }.apply{id=R.id.authorize_background})
         ui.caption(extra,"电脑 ADB 是另一条可选临时方案，仅供已经具备电脑调试环境的用户使用，不是普通发送的前置步骤。")
-        val status=ui.disclosure(content,"设备连接","真实连接、队列与回执","wifi")
+        val status=ui.disclosure(content,"设备连接","wifi")
         connection=ui.caption(status,"").apply{id=R.id.connection_status;accessibilityLiveRegion=android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE}
         status.addView(ui.button("重新连接"){connect()})
         status.addView(ui.button("返回首页查找电脑"){startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));finish()})
@@ -69,7 +68,7 @@ class SettingsActivity : MobileActivity() {
             prefs.edit().putBoolean("sync_enabled",false).putBoolean("auto_connect",false).apply()
             stopService(Intent(this,SyncService::class.java));refresh(true)
         })
-        val about=ui.disclosure(content,"关于 ClipMesh","版本与隐私","mesh")
+        val about=ui.disclosure(content,"关于 ClipMesh","mesh")
         ui.caption(about,"ClipMesh "+packageManager.getPackageInfo(packageName,0).versionName+" · 作者 Qianfan")
         about.addView(ui.button("隐私政策"){LegalGate.show(this,"PRIVACY.md","ClipMesh 隐私政策")})
         about.addView(ui.button("个人非商业使用许可证"){LegalGate.show(this,"LICENSE","ClipMesh 使用许可")})
@@ -84,11 +83,9 @@ class SettingsActivity : MobileActivity() {
         capture.text=DeviceEnvironment.captureHelp(this)
         if(!rebuild) return
         required.removeAllViews()
-        ui.caption(required,if(lastCheck) "已返回并重新检查以下实际状态。" else "只对 ClipMesh 检查；无需修改系统全局设置。")
         val notified=DeviceEnvironment.notifications(this)
         ui.caption(required,if(notified) "通知：已允许显示同步状态。" else "通知：未允许，通知栏可能看不到连接和待发送提示；不代表剪贴板权限失效。")
         if(!notified) required.addView(ui.button("允许状态通知"){
-            lastCheck=true
             if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notification_requested",false)) {
                 prefs.edit().putBoolean("notification_requested",true).apply()
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7)
@@ -108,7 +105,6 @@ class SettingsActivity : MobileActivity() {
             else -> "电池：使用系统默认优化。只有遇到后台连接经常中断时才需要调整；分享与前台发送可照常使用。"
         })
         if(!exempt || restricted) required.addView(ui.button("检查本应用电池设置"){
-            lastCheck=true
             openSystem(if(restricted) Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))
                 else Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:$packageName")))
         }.apply{id=R.id.system_background_settings})
@@ -146,7 +142,7 @@ class SettingsActivity : MobileActivity() {
         val manufacturer=Build.MANUFACTURER.lowercase(java.util.Locale.ROOT)
         if(manufacturer in setOf("xiaomi","redmi","poco","oppo","vivo","huawei","honor","realme","oneplus")) {
             ui.caption(required,"此品牌还可能有“自启动”或后台活动限制。Android 未提供可靠查询接口，当前无法确认该开关是否生效；仅遇到中断时检查，不会显示为已通过。")
-            required.addView(ui.button("查看本应用系统信息"){lastCheck=true;openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))})
+            required.addView(ui.button("查看本应用系统信息"){openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))})
         }
     }
     private fun connect() {

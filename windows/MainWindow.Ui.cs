@@ -54,17 +54,17 @@ public partial class MainWindow
             AutomationProperties.SetItemStatus(button, name == key ? "当前页面" : "");
         }
         if (key == "home") _account?.RefreshAccount();
+        if (key == "settings") RefreshStartup();
         DesktopUi.Fade(_pageViews[key]);
     }
-    static void Heading(Panel parent, string title, string subtitle)
+    static void Heading(Panel parent, string title)
     {
-        parent.Children.Add(DesktopUi.Text(title, 27, true)); DesktopUi.Gap(parent, 8);
-        parent.Children.Add(DesktopUi.Text(subtitle, 14, muted: true)); DesktopUi.Gap(parent, 24);
+        parent.Children.Add(DesktopUi.Text(title, 27, true)); DesktopUi.Gap(parent, 24);
     }
     FrameworkElement BuildHome()
     {
         var content = DesktopUi.Stack(); content.MaxWidth = 720;
-        Heading(content, "连接设备", "选择一种连接方式");
+        Heading(content, "连接设备");
         var lan = DesktopUi.Stack();
         _pairingStatus.Foreground = DesktopUi.Muted; _pairingStatus.FontSize = 13; lan.Children.Add(_pairingStatus);
         _pairButton.IsEnabled = false; DesktopUi.Style(_pairButton, primary: true);
@@ -91,7 +91,7 @@ public partial class MainWindow
         var page = new Grid(); page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); page.RowDefinitions.Add(new RowDefinition());
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = DesktopUi.Stack(); Heading(header, "历史记录", "本机保存的文本与图片");
+        var header = DesktopUi.Stack(); Heading(header, "历史记录");
         var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
         DesktopUi.Style(_clearButton); _clearButton.IsEnabled = false; _clearButton.Margin = new Thickness(0);
         _clearButton.Click += (_, _) => ClearRecords(); DockPanel.SetDock(_clearButton, Dock.Right); toolbar.Children.Add(_clearButton);
@@ -153,18 +153,19 @@ public partial class MainWindow
     void UpdateHistoryEmpty() { if (_historyEmpty is not null) _historyEmpty.Visibility = CollectionViewSource.GetDefaultView(_history).IsEmpty ? Visibility.Visible : Visibility.Collapsed; }
     FrameworkElement BuildSettings()
     {
-        var content = DesktopUi.Stack(); Heading(content, "设置", "管理账号、连接与同步行为");
+        var content = DesktopUi.Stack(); Heading(content, "设置");
         var account = DesktopUi.Stack(); account.Children.Add(DesktopUi.Button("管理账号与设备", OpenCloudWindow));
         content.Children.Add(DesktopUi.Card(DesktopUi.Group("账号与设备", "登录状态与设备管理", account)));
-        var sync = DesktopUi.Stack(); sync.Children.Add(DesktopUi.Text("暂停后停止捕获和发送，已有历史仍可查看。", 13, muted: true));
+        var sync = DesktopUi.Stack();
         sync.Children.Add(DesktopUi.Button("暂停 / 恢复同步", () => SetPaused(!_paused)));
-        content.Children.Add(DesktopUi.Card(DesktopUi.Group("同步与后台", "剪贴板监听 · 系统托盘", sync)));
+        sync.Children.Add(BuildStartupSetting());
+        content.Children.Add(DesktopUi.Card(DesktopUi.Group("同步与后台", "", sync)));
         var devices = DesktopUi.Stack(); devices.Children.Add(DesktopUi.Button("连接手机", async () => { Navigate("home"); if (_lanGroup is not null) _lanGroup.IsExpanded = true; if (!_previewMode) await BeginPairingAsync(); }));
         devices.Children.Add(DesktopUi.Button("手机后台授权", AuthorizePhone));
         devices.Children.Add(DesktopUi.Button("设备安全与身份校验", OpenDeviceSecurity));
         devices.Children.Add(DesktopUi.Button("授权帮助", () => MessageBox.Show(this, "手机端可通过 Shizuku 保留授权，或使用电脑授权工具。电脑临时授权在手机重启、桥接退出后需重新启用。", "手机后台授权", MessageBoxButton.OK, MessageBoxImage.Information)));
-        content.Children.Add(DesktopUi.Card(DesktopUi.Group("设备连接", "局域网配对 · 手机后台授权", devices)));
-        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh 0.6.1", 16, true)); DesktopUi.Gap(about);
+        content.Children.Add(DesktopUi.Card(DesktopUi.Group("设备连接", "", devices)));
+        var about = DesktopUi.Stack(); about.Children.Add(DesktopUi.Text("ClipMesh " + typeof(App).Assembly.GetName().Version!.ToString(3), 16, true)); DesktopUi.Gap(about);
         about.Children.Add(DesktopUi.Text("作者：Qianfan", 14)); DesktopUi.Gap(about, 6);
         about.Children.Add(DesktopUi.Text("© 2026 Qianfan", 13, muted: true));
         about.Children.Add(DesktopUi.Button("github.com/Qianfna/ClipMesh ↗", () => LegalNotice.OpenRepository(this)));

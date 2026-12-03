@@ -136,6 +136,10 @@ Function un.onInit
   Call un.EnsureClosed
 FunctionEnd
 Section "Uninstall"
+  ; Remove only this installation's opt-in Run entry; preserve portable copies.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "ClipMesh"
+  StrCmp $0 '$\"$INSTDIR\windows\ClipMesh.Windows.exe$\" --tray' 0 +2
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "ClipMesh"
   ; Manifest-only removal: never recurse through the data directory or unknown files.
   !include "${DELETE_INCLUDE}"
   Delete "$INSTDIR\uninstall.exe"

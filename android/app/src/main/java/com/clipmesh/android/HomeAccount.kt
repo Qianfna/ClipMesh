@@ -16,7 +16,7 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
     private val api = CloudApi(host)
     private val worker = Executors.newSingleThreadExecutor()
     private var passwordInput: EditText? = null
-    private val card = ui.disclosure(parent, "账号登录", "登录后连接你的设备", "mesh", onCollapse = { clearPassword() })
+    private val card = ui.disclosure(parent, "账号登录", "mesh", onCollapse = { clearPassword() })
     private var registering = false
     private var username = prefs.getString("cloud_username", "") ?: ""
     private var loggedIn = api.token != null
@@ -35,7 +35,6 @@ internal class HomeAccount(private val host: Activity, parent: LinearLayout) {
         } else {
             if (registering) {
                 card.addView(ui.text("创建账号", 23f, MobileUi.ink, true))
-                ui.caption(card, "使用管理员提供的邀请码")
             }
             val name = ui.addField(card, "账号", viewId = R.id.cloud_username).apply { setText(username); id = R.id.cloud_username }
             val password = ui.addField(card, if (registering) "密码 · 至少 12 位" else "密码", true, R.id.cloud_password).apply { id = R.id.cloud_password; passwordInput = this }

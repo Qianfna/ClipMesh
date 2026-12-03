@@ -9,7 +9,7 @@ class DeviceSecurityActivity : MobileActivity(){
     override fun onResume(){super.onResume();draw()}
     private fun button(title: String,action: ()->Unit)=ui.button(title,false,action)
     private fun draw(){
-        val content=ui.column();ui.heading(content,"设备安全","本机加密 · 独立安全会话 · 锁屏暂停")
+        val content=ui.column();ui.heading(content, "设备安全")
         if(DeviceSecurity.locked(this)){content.addView(TextView(this).apply{text="请先解锁手机。锁屏期间 ClipMesh 不进行解密和同步。"});showPage("settings",content);return}
         val trust=PeerTrust.get(filesDir)
         val own=java.util.Base64.getEncoder().encodeToString(AndroidIdentity.keyPair(this).publicKey.encoded)

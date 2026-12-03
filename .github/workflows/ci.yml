@@ -35,6 +35,8 @@ jobs:
         working-directory: relay
       - run: dotnet run --project tests/windows/ClipMesh.Checks.csproj -p:NuGetAudit=false
         working-directory: .
+      - run: dotnet run --project tests/startup/StartupChecks.csproj --configuration Release -p:NuGetAudit=false
+        working-directory: .
       - run: dotnet run --project tests/security/ClipMesh.SecurityChecks.csproj --configuration Release -p:NuGetAudit=false
         working-directory: .
 
